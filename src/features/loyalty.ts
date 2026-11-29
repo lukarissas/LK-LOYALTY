@@ -1,5 +1,5 @@
 export type Customer={id:string;name:string;phone:string;points:number;visits:number}
-export type Reward={id:string;name:string;cost:number}
+export type Reward={id:string;name:string;cost:number;disabled?:boolean}
 export type Movement={id:string;customer:string;delta:number;kind:string;date:string}
 export type State={customers:Customer[];rewards:Reward[];movements:Movement[];rate:number;visitPoints:number;brand:string;color:string}
 export const seed:State={customers:[{id:'demo',name:'Cliente demo',phone:'0000000000',points:120,visits:3}],rewards:[{id:'r1',name:'Producto gratis',cost:100},{id:'r2',name:'Descuento especial',cost:50}],movements:[],rate:1,visitPoints:10,brand:'Negocio demo',color:'#b18b45'}
