@@ -2,3 +2,34 @@
 Demostración React de fidelización. Solo datos ficticios, almacenados localmente. No incluye autenticación ni backend activo.
 
 `npm install` y `npm run dev` para desarrollo. GitHub Actions publica `dist` en Pages.
+
+## Piloto conectado
+
+La compilación normal sigue publicando la demo. Para probar el piloto con un
+proyecto independiente de Supabase, aplica la migración en `supabase/migrations`,
+crea el usuario de prueba en Supabase Auth y asígnale una membresía activa en
+`loyalty_members` para un negocio en `loyalty_businesses`. Esa asignación se hace
+desde el entorno administrativo, con un rol `owner`, `admin` o `staff`.
+
+En `.env.loyalty-connected.local`, configura
+`VITE_LOYALTY_SUPABASE_URL` y `VITE_LOYALTY_SUPABASE_PUBLISHABLE_KEY` con la URL
+y clave pública del proyecto de fidelización. Ejecuta:
+
+```sh
+npm ci
+npm run typecheck
+npm test
+npm run dev -- --mode loyalty-connected
+```
+
+Para compilar ese modo usa `npm run build -- --mode loyalty-connected`.
+El piloto admite ingreso, registro de clientes, creación de recompensas,
+puntos por visita, canjes e historial. Usa datos ficticios durante la validación.
+En el panel conectado, propietarios y administradores pueden emitir, descargar,
+reemplazar y revocar la tarjeta QR de un cliente. El personal puede pegar el
+código o usar un lector que escriba en el campo de búsqueda de tarjeta. El QR
+lleva un identificador aleatorio y la base conserva su huella. Una tarjeta
+reemplazada o revocada deja de resolver de inmediato.
+
+La lectura con la cámara integrada, la vista pública del cliente, los planes y
+el panel interno se incorporan en fases posteriores.

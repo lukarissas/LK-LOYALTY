@@ -18,8 +18,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
       - run: npm run build
+      - name: Build authenticated staging pilot
+        run: npm run build -- --mode loyalty-connected --outDir dist/piloto
+        env:
+          VITE_LOYALTY_SUPABASE_URL: https://svyszbhdrvtgwvljmyhk.supabase.co
+          VITE_LOYALTY_SUPABASE_PUBLISHABLE_KEY: sb_publishable_xHwFOAjkizscE8PUpN10Rg_fSQGSKuh
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
