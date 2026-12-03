@@ -15,53 +15,63 @@ type Program = { customers: Customer[]; rewards: Reward[]; movements: Movement[]
 export default function ConnectedLoyalty({ client, environment }: { client: SupabaseClient; environment: string }) {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
   const [message, setMessage] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [access, setAccess] = useState<{ userId: string; allowed: boolean; error: boolean } | null>(null)
+  const userId = session?.user.id
 
   useEffect(() => {
-    const { data } = client.auth.onAuthStateChange((event, current) => setSession(current))
+    const { data } = client.auth.onAuthStateChange((_event, current) => setSession(current))
     return () => data.subscription.unsubscribe()
   }, [client])
 
-  async function login(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (busy) return
-    const data = new FormData(event.currentTarget)
-    setBusy(true)
-    setMessage('')
-    try {
-      const { error } = await client.auth.signInWithPassword({
-        email: String(data.get('email')).trim(),
-        password: String(data.get('password')),
-      })
-      if (error) setMessage('No se pudo iniciar sesión. Revisa tus datos e inténtalo de nuevo.')
-    } catch {
-      setMessage('No se pudo conectar. Inténtalo de nuevo.')
-    } finally {
-      setBusy(false)
+  useEffect(() => {
+    if (session === null) {
+      window.location.replace('/?portal=1&producto=loyalty')
     }
-  }
+  }, [session])
+
+  useEffect(() => {
+    if (!userId) return
+    let active = true
+    const fail = () => {
+      if (active) setAccess({ userId, allowed: false, error: true })
+    }
+    async function check() {
+      const { data: current, error: authError } = await client.auth.getUser()
+      if (authError || current.user?.id !== userId) { fail(); return }
+      const { data, error } = await client.rpc('list_product_access')
+      if (!active) return
+      if (error) { fail(); return }
+      const allowed = (data ?? []).some((license: { product: string; can_open: boolean }) =>
+        license.product === 'loyalty' && license.can_open === true,
+      )
+      setAccess({ userId, allowed, error: false })
+    }
+    check().catch(fail)
+    return () => { active = false }
+  }, [client, userId])
 
   return <div className="shell">
     <header className="topbar">
       <div className="brand"><span className="brand-mark">LK</span> LOYALTY</div>
       <span className="environment">{environment}</span>
-      {session && <button onClick={async () => {
-        const { error } = await client.auth.signOut({ scope: 'local' })
-        if (error) setMessage('No se pudo cerrar la sesión.')
-      }}>Cerrar sesión</button>}
+      {session && <div className="actions">
+        <a href="/?portal=1&vista=aplicaciones">Mis aplicaciones</a>
+        <button onClick={async () => {
+          const { error } = await client.auth.signOut({ scope: 'local' })
+          if (error) setMessage('No se pudo cerrar la sesión.')
+        }}>Cerrar sesión</button>
+      </div>}
     </header>
     <main className="main">
       {message && <p role="alert">{message}</p>}
-      {session === undefined ? <p>Cargando sesión…</p> : session ?
-        <BusinessPicker key={session.user.id} client={client} /> :
-        <section className="panel">
-          <h1>Iniciar sesión</h1>
-          <form onSubmit={login}>
-            <label>Correo <input name="email" type="email" autoComplete="username" required /></label>
-            <label>Contraseña <input name="password" type="password" autoComplete="current-password" required /></label>
-            <button disabled={busy}>{busy ? 'Ingresando…' : 'Entrar'}</button>
-          </form>
-        </section>}
+      {session === undefined && <p>Cargando sesión…</p>}
+      {session === null && <p><a href="/?portal=1&producto=loyalty">Entrar con tu cuenta Lukaris</a></p>}
+      {session && (!access || access.userId !== session.user.id) && <p>Comprobando tu acceso…</p>}
+      {session && access?.userId === session.user.id && (
+        access.error ? <p role="alert">No se pudo verificar tu suscripción. Vuelve a Mis aplicaciones.</p> :
+        access.allowed ? <BusinessPicker key={session.user.id} client={client} /> :
+        <p role="alert">Tu cuenta no tiene una suscripción activa de LK LOYALTY.</p>
+      )}
     </main>
   </div>
 }

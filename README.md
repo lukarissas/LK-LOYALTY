@@ -58,3 +58,12 @@ Los despliegues conectados son `/piloto/` para staging y `/comercial/` para
 producción. El enlace de cliente conserva el entorno donde se emitió. La
 emulación de tarjeta NFC del celular y los pases NFC de Wallet requieren una
 integración nativa o un terminal y emisor compatibles.
+
+### Acceso unificado con LK ONE
+
+Para entrar usa **Mis aplicaciones** en LK ONE. Cloudflare Pages sirve el
+piloto o la versión comercial bajo `/loyalty/` en el mismo origen que su portal
+y con el mismo proyecto Supabase. Así se reutiliza la sesión sin transferir
+credenciales entre dominios. La aplicación comprueba la licencia y la membresía
+del negocio. Los enlaces directos de GitHub Pages abren el login del entorno
+correspondiente. Las tarjetas públicas siguen abriendo desde sus enlaces QR/NFC.
