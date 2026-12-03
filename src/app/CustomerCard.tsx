@@ -1,14 +1,8 @@
 import { useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
-const prefix = 'LKLOYALTY:'
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
-
-export function readCardToken(value: string) {
-  const code = value.trim()
-  const token = code.slice(prefix.length)
-  return code.startsWith(prefix) && uuid.test(token) ? token : null
-}
+import { cardPrefix, readCardToken } from './cardCode'
+import { ContactlessCard } from './ContactlessCard'
 
 export function CustomerCard({ client, businessId, customer }: {
   client: SupabaseClient
@@ -41,7 +35,7 @@ export function CustomerCard({ client, businessId, customer }: {
         setMessage('Tarjeta revocada.')
         return
       }
-      const code = prefix + result.data
+      const code = cardPrefix + result.data
       if (!readCardToken(code)) throw Error('No se pudo obtener el código emitido.')
       try {
         const { toDataURL } = await import('qrcode')
@@ -72,6 +66,7 @@ export function CustomerCard({ client, businessId, customer }: {
         <a href={card.image} download="tarjeta-lk-loyalty.png">Descargar QR</a>
       </>}
       <label>Código de tarjeta <input value={card.code} readOnly onFocus={event => event.currentTarget.select()} /></label>
+      <ContactlessCard code={card.code} />
     </div>}
   </section>
 }

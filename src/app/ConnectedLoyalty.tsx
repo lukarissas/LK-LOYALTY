@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { Session, SupabaseClient } from '@supabase/supabase-js'
-import { CustomerCard, readCardToken } from './CustomerCard'
+import { CustomerCard } from './CustomerCard'
+import { readCardToken } from './cardCode'
 
 type Membership = { business_id: string; role: 'owner' | 'admin' | 'staff' }
 type Business = { id: string; name: string }

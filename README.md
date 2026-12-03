@@ -33,3 +33,14 @@ reemplazada o revocada deja de resolver de inmediato.
 
 La lectura con la cámara integrada, la vista pública del cliente, los planes y
 el panel interno se incorporan en fases posteriores.
+
+### Etiquetas NFC
+
+Emite una tarjeta desde el piloto conectado y graba su enlace como registro URL
+NDEF. En un navegador compatible, el piloto puede escribir directamente en una
+etiqueta vacía. Para otros dispositivos, copia el enlace a una app de escritura
+NFC. Al leer la etiqueta se abre una tarjeta web con el QR y el código. El código
+viaja en el fragmento y la vista no consulta datos del cliente.
+El personal debe validar el código dentro de su propio negocio. Al reemplazar
+una tarjeta, graba el enlace nuevo en la etiqueta. La etiqueta anterior seguirá
+abriendo su página, pero su código ya no se puede validar.
