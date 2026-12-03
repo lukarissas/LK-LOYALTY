@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { Session, SupabaseClient } from '@supabase/supabase-js'
+import { CustomerCard, readCardToken } from './CustomerCard'
 
 type Membership = { business_id: string; role: 'owner' | 'admin' | 'staff' }
 type Business = { id: string; name: string }
@@ -99,20 +100,38 @@ function BusinessPicker({ client }: { client: SupabaseClient }) {
   </>
 }
 
+async function loadCustomers(client: SupabaseClient, businessId: string): Promise<Customer[]> {
+  const customers: Customer[] = []
+  const pageSize = 500
+  let cursor = ''
+  for (;;) {
+    let query = client.from('loyalty_customers').select('id,display_name,points')
+      .eq('business_id', businessId).order('id').limit(pageSize)
+    if (cursor) query = query.gt('id', cursor)
+    const result = await query
+    if (result.error) throw Error('No se pudieron consultar los clientes.')
+    customers.push(...result.data)
+    if (result.data.length < pageSize) break
+    cursor = result.data[result.data.length - 1].id
+  }
+  return customers.sort((a, b) => a.display_name.localeCompare(b.display_name))
+}
+
 async function loadProgram(client: SupabaseClient, businessId: string): Promise<Program> {
   const [customers, rewards, movements] = await Promise.all([
-    client.from('loyalty_customers').select('id,display_name,points').eq('business_id', businessId).order('display_name'),
+    loadCustomers(client, businessId),
     client.from('loyalty_rewards').select('id,name,cost').eq('business_id', businessId).eq('active', true).order('name'),
     client.from('loyalty_movements').select('request_id,delta,balance_after,created_at')
       .eq('business_id', businessId).order('created_at', { ascending: false }).limit(30),
   ])
-  if (customers.error || rewards.error || movements.error) throw Error('No se pudo consultar el programa.')
-  return { customers: customers.data, rewards: rewards.data, movements: movements.data }
+  if (rewards.error || movements.error) throw Error('No se pudo consultar el programa.')
+  return { customers, rewards: rewards.data, movements: movements.data }
 }
 
 function ProgramPanel({ client, business, canManage }: { client: SupabaseClient; business: Business; canManage: boolean }) {
   const [program, setProgram] = useState<Program | null>(null)
   const [customerId, setCustomerId] = useState('')
+  const [cardCode, setCardCode] = useState('')
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const pending = useRef(false)
@@ -190,6 +209,37 @@ function ProgramPanel({ client, business, canManage }: { client: SupabaseClient;
     })
   }
 
+  async function findCard(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (pending.current || busy) return
+    const token = readCardToken(cardCode)
+    if (!token) {
+      setMessage('Ingresa el código de una tarjeta LK LOYALTY.')
+      return
+    }
+    pending.current = true
+    setBusy(true)
+    setMessage('')
+    try {
+      const result = await client.rpc('loyalty_resolve_customer_card', {
+        p_business: id, p_token: token,
+      })
+      if (result.error) throw Error('No se pudo consultar la tarjeta. Inténtalo de nuevo.')
+      if (!result.data) throw Error('La tarjeta no está activa en este negocio.')
+      if (!program?.customers.some(person => person.id === result.data)) {
+        throw Error('El cliente de la tarjeta no aparece en la lista de esta vista.')
+      }
+      setCustomerId(result.data)
+      setCardCode('')
+      setMessage('Cliente identificado por su tarjeta.')
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'No se pudo consultar la tarjeta.')
+    } finally {
+      pending.current = false
+      setBusy(false)
+    }
+  }
+
   function record(reward: string | null) {
     if (!customer || pending.current) return
     const existing = retry.current
@@ -229,6 +279,11 @@ function ProgramPanel({ client, business, canManage }: { client: SupabaseClient;
       </section>
       <section className="panel">
         <h2>Operación</h2>
+        <form onSubmit={findCard}>
+          <label>Código de tarjeta <input value={cardCode} onChange={event => setCardCode(event.target.value)}
+            autoComplete="off" spellCheck={false} maxLength={64} placeholder="Escanea o pega el código" required /></label>
+          <button disabled={busy}>Buscar tarjeta</button>
+        </form>
         <label>Cliente <select value={customer?.id ?? ''} disabled={busy || !customer} onChange={event => setCustomerId(event.target.value)}>
           {!customer && <option value="">Sin clientes</option>}
           {program.customers.map(person => <option key={person.id} value={person.id}>{person.display_name}</option>)}
@@ -243,6 +298,7 @@ function ProgramPanel({ client, business, canManage }: { client: SupabaseClient;
           }}>Canjear</button>
         </div>)}
       </section>
+      {canManage && customer && <CustomerCard key={customer.id} client={client} businessId={id} customer={customer} />}
       {canManage && <section className="panel">
         <h2>Crear recompensa</h2>
         <form onSubmit={createReward}>

@@ -25,4 +25,11 @@ npm run dev -- --mode loyalty-connected
 Para compilar ese modo usa `npm run build -- --mode loyalty-connected`.
 El piloto admite ingreso, registro de clientes, creación de recompensas,
 puntos por visita, canjes e historial. Usa datos ficticios durante la validación.
-La tarjeta QR, los planes y el panel interno se incorporan en fases posteriores.
+En el panel conectado, propietarios y administradores pueden emitir, descargar,
+reemplazar y revocar la tarjeta QR de un cliente. El personal puede pegar el
+código o usar un lector que escriba en el campo de búsqueda de tarjeta. El QR
+lleva un identificador aleatorio y la base conserva su huella. Una tarjeta
+reemplazada o revocada deja de resolver de inmediato.
+
+La lectura con la cámara integrada, la vista pública del cliente, los planes y
+el panel interno se incorporan en fases posteriores.
