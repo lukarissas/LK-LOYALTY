@@ -17,7 +17,7 @@ const client = connected && !publicCard && url && key?.startsWith('sb_publishabl
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     {publicCard ? <ContactlessCardPage code={publicCard} /> : connected ?
-      client ? <ConnectedLoyalty client={client} /> : <main className="main"><p role="alert">Falta configurar el proyecto de LK LOYALTY.</p></main> :
+      client ? <ConnectedLoyalty client={client} environment={import.meta.env.VITE_LOYALTY_ENVIRONMENT || 'Pruebas'} /> : <main className="main"><p role="alert">Falta configurar el proyecto de LK LOYALTY.</p></main> :
       <HashRouter><App /></HashRouter>}
   </React.StrictMode>,
 )

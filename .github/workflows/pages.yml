@@ -28,6 +28,12 @@ jobs:
         env:
           VITE_LOYALTY_SUPABASE_URL: https://svyszbhdrvtgwvljmyhk.supabase.co
           VITE_LOYALTY_SUPABASE_PUBLISHABLE_KEY: sb_publishable_xHwFOAjkizscE8PUpN10Rg_fSQGSKuh
+      - name: Build authenticated commercial app
+        run: npm run build -- --mode loyalty-connected --outDir dist/comercial
+        env:
+          VITE_LOYALTY_ENVIRONMENT: Comercial
+          VITE_LOYALTY_SUPABASE_URL: https://uedkvnmxkmyoarknrvxf.supabase.co
+          VITE_LOYALTY_SUPABASE_PUBLISHABLE_KEY: sb_publishable_o8lbCVKpikHmXddZ08t5IQ_EkxIuy9W
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

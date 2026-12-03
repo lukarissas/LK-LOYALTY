@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { Session, SupabaseClient } from '@supabase/supabase-js'
 import { CustomerCard } from './CustomerCard'
+import { CardCamera } from './CardCamera'
 import { readCardToken } from './cardCode'
 
 type Membership = { business_id: string; role: 'owner' | 'admin' | 'staff' }
@@ -11,7 +12,7 @@ type Reward = { id: string; name: string; cost: number }
 type Movement = { request_id: string; delta: number; balance_after: number; created_at: string }
 type Program = { customers: Customer[]; rewards: Reward[]; movements: Movement[] }
 
-export default function ConnectedLoyalty({ client }: { client: SupabaseClient }) {
+export default function ConnectedLoyalty({ client, environment }: { client: SupabaseClient; environment: string }) {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
@@ -43,6 +44,7 @@ export default function ConnectedLoyalty({ client }: { client: SupabaseClient })
   return <div className="shell">
     <header className="topbar">
       <div className="brand"><span className="brand-mark">LK</span> LOYALTY</div>
+      <span className="environment">{environment}</span>
       {session && <button onClick={async () => {
         const { error } = await client.auth.signOut({ scope: 'local' })
         if (error) setMessage('No se pudo cerrar la sesión.')
@@ -210,10 +212,9 @@ function ProgramPanel({ client, business, canManage }: { client: SupabaseClient;
     })
   }
 
-  async function findCard(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
+  async function findCard(code: string) {
     if (pending.current || busy) return
-    const token = readCardToken(cardCode)
+    const token = readCardToken(code)
     if (!token) {
       setMessage('Ingresa el código de una tarjeta LK LOYALTY.')
       return
@@ -280,9 +281,10 @@ function ProgramPanel({ client, business, canManage }: { client: SupabaseClient;
       </section>
       <section className="panel">
         <h2>Operación</h2>
-        <form onSubmit={findCard}>
-          <label>Código de tarjeta <input value={cardCode} onChange={event => setCardCode(event.target.value)}
-            autoComplete="off" spellCheck={false} maxLength={64} placeholder="Escanea o pega el código" required /></label>
+        <CardCamera disabled={busy} onCard={code => { setCardCode(code); void findCard(code) }} />
+        <form onSubmit={event => { event.preventDefault(); void findCard(cardCode) }}>
+          <label>Lector de caja o código de tarjeta <input value={cardCode} onChange={event => setCardCode(event.target.value)}
+            autoComplete="off" spellCheck={false} maxLength={64} placeholder="Escanea con el lector o pega el código" required /></label>
           <button disabled={busy}>Buscar tarjeta</button>
         </form>
         <label>Cliente <select value={customer?.id ?? ''} disabled={busy || !customer} onChange={event => setCustomerId(event.target.value)}>

@@ -44,3 +44,17 @@ viaja en el fragmento y la vista no consulta datos del cliente.
 El personal debe validar el código dentro de su propio negocio. Al reemplazar
 una tarjeta, graba el enlace nuevo en la etiqueta. La etiqueta anterior seguirá
 abriendo su página, pero su código ya no se puede validar.
+
+### Lectura en caja
+
+El cliente abre su tarjeta web en el celular. En la pantalla Operación, el
+empleado puede escanear el QR con la cámara de su equipo. Un lector 2D con modo
+teclado también funciona al enfocar el campo Lector de caja. Si el lector no
+envía Enter, pulsa Buscar tarjeta. En ambos casos, la aplicación valida la
+tarjeta dentro del negocio de la sesión. Registrar una visita o un canje sigue
+siendo una acción del empleado.
+
+Los despliegues conectados son `/piloto/` para staging y `/comercial/` para
+producción. El enlace de cliente conserva el entorno donde se emitió. La
+emulación de tarjeta NFC del celular y los pases NFC de Wallet requieren una
+integración nativa o un terminal y emisor compatibles.
