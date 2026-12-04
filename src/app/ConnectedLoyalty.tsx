@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { Session, SupabaseClient } from '@supabase/supabase-js'
+import { BusinessSettings, businessFields } from './BusinessSettings'
+import type { Business } from './BusinessSettings'
 import { CustomerCard } from './CustomerCard'
 import { CardCamera } from './CardCamera'
 import { LoadingSkeleton } from './LoadingSkeleton'
 import { readCardToken } from './cardCode'
 
 type Membership = { business_id: string; role: 'owner' | 'admin' | 'staff' }
-type Business = { id: string; name: string }
 type Customer = { id: string; display_name: string; phone: string; points: number }
 type Reward = { id: string; name: string; cost: number; active: boolean }
 type Movement = { request_id: string; delta: number; balance_after: number; customer_id: string; created_at: string }
@@ -110,7 +111,7 @@ function BusinessPicker({ client }: { client: SupabaseClient }) {
     let live = true
     Promise.all([
       client.from('loyalty_members').select('business_id,role'),
-      client.from('loyalty_businesses').select('id,name').order('name'),
+      client.from('loyalty_businesses').select(businessFields).order('name'),
     ]).then(([membership, business]) => {
       if (!live) return
       if (membership.error || business.error) {
@@ -127,13 +128,14 @@ function BusinessPicker({ client }: { client: SupabaseClient }) {
   if (businesses === null) return <LoadingSkeleton label="Cargando negocios" />
   if (!businesses.length) return <p>Tu cuenta aún no tiene un negocio activo.</p>
   const active = businesses.find(business => business.id === selected) ?? businesses[0]
-  const canManage = members.some(member => member.business_id === active.id && member.role !== 'staff')
+  const role = members.find(member => member.business_id === active.id)?.role
 
   return <>
     <label>Negocio <select value={active.id} onChange={event => setSelected(event.target.value)}>
       {businesses.map(business => <option key={business.id} value={business.id}>{business.name}</option>)}
     </select></label>
-    <ProgramPanel key={active.id} client={client} business={active} canManage={canManage} />
+    <ProgramPanel key={active.id} client={client} business={active} role={role}
+      onBusinessUpdate={updated => setBusinesses(current => current?.map(business => business.id === updated.id ? updated : business) ?? null)} />
   </>
 }
 
@@ -167,13 +169,16 @@ async function loadProgram(client: SupabaseClient, businessId: string): Promise<
 
 const views = [
   ['summary', 'Resumen'], ['customers', 'Clientes'], ['cash', 'Caja'],
-  ['rewards', 'Recompensas'], ['history', 'Actividad'],
+  ['rewards', 'Recompensas'], ['history', 'Actividad'], ['settings', 'Configuración'],
 ] as const
 type View = typeof views[number][0]
 const formatPoints = new Intl.NumberFormat('es')
 const formatDate = new Intl.DateTimeFormat('es', { dateStyle: 'medium', timeStyle: 'short' })
 
-function ProgramPanel({ client, business, canManage }: { client: SupabaseClient; business: Business; canManage: boolean }) {
+function ProgramPanel({ client, business, role, onBusinessUpdate }: {
+  client: SupabaseClient; business: Business; role: Membership['role'] | undefined; onBusinessUpdate: (business: Business) => void
+}) {
+  const canManage = role === 'owner' || role === 'admin'
   const [program, setProgram] = useState<Program | null>(null)
   const [view, setView] = useState<View>('summary')
   const [search, setSearch] = useState('')
@@ -222,6 +227,18 @@ function ProgramPanel({ client, business, canManage }: { client: SupabaseClient;
       pending.current = false
       setBusy(false)
     }
+  }
+
+  function archive(person: Customer) {
+    if (!window.confirm('¿Eliminar a ' + person.display_name + ' de los clientes activos? Se desactivará su tarjeta y se conservará el historial de puntos y canjes.')) return
+    void run(async () => {
+      const { data, error } = await client.rpc('loyalty_archive_customer', { p_business: id, p_customer: person.id })
+      if (error) throw Error('No se pudo retirar al cliente.')
+      if (retry.current?.customer === person.id) retry.current = null
+      setCustomerId(current => current === person.id ? '' : current)
+      setProgram(current => current ? { ...current, customers: current.customers.filter(item => item.id !== person.id) } : current)
+      return data ? 'Cliente retirado del programa.' : 'El cliente ya no está activo.'
+    })
   }
 
   async function register(event: FormEvent<HTMLFormElement>) {
@@ -375,10 +392,13 @@ function ProgramPanel({ client, business, canManage }: { client: SupabaseClient;
       </div>
     </header>
     <nav className="loyalty-nav" aria-label="Herramientas de fidelización">
-      {views.map(([key, label]) => <button key={key} type="button" aria-current={view === key ? 'page' : undefined}
+      {views.filter(([key]) => key !== 'settings' || canManage).map(([key, label]) => <button key={key} type="button" aria-current={view === key ? 'page' : undefined}
         onClick={() => show(key)}>{label}</button>)}
     </nav>
     <p className="loyalty-feedback" role="status">{message}</p>
+
+    {view === 'settings' && canManage && <BusinessSettings client={client} business={business}
+      isOwner={role === 'owner'} onUpdate={onBusinessUpdate} />}
 
     {view === 'summary' && <>
       <div className="stat-grid">
@@ -416,6 +436,7 @@ function ProgramPanel({ client, business, canManage }: { client: SupabaseClient;
               <div className="actions">
                 <button type="button" aria-pressed={customer?.id === person.id} onClick={() => setCustomerId(person.id)}>Seleccionar</button>
                 <button type="button" onClick={() => showCustomer(person, 'cash')}>Ir a caja</button>
+                {canManage && <button type="button" disabled={busy} onClick={() => archive(person)}>Eliminar cliente</button>}
               </div>
             </article>)}</div>
           {!customers.length && <p className="muted">No se encontraron clientes.</p>}
