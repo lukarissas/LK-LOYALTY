@@ -17,6 +17,21 @@ export default function ConnectedLoyalty({ client, environment }: { client: Supa
   const [message, setMessage] = useState('')
   const [access, setAccess] = useState<{ userId: string; allowed: boolean; error: boolean } | null>(null)
   const userId = session?.user.id
+  const [signingOut, setSigningOut] = useState(false)
+  useEffect(() => {
+    if (!userId) return
+    try {
+      const theme = JSON.parse(sessionStorage.getItem('lk-ecosystem-theme:' + userId) || 'null')
+      if (!theme) return
+      if (['light', 'dark'].includes(theme.mode)) document.body.dataset.lkAppearance = theme.mode
+      if (['normal', 'soft', 'large'].includes(theme.radius)) document.documentElement.dataset.radius = theme.radius
+      for (const token of ['--brand', '--on-brand', '--soft']) {
+        if (/^#[0-9a-f]{3,6}$/i.test(theme[token])) document.body.style.setProperty(token, theme[token])
+      }
+      if (typeof theme.font === 'string') document.body.style.fontFamily = theme.font
+      if (['14px', '15px', '17px'].includes(theme.scale)) document.body.style.fontSize = theme.scale
+    } catch { /* Graphite remains available if session storage is disabled. */ }
+  }, [userId])
 
   useEffect(() => {
     const { data } = client.auth.onAuthStateChange((_event, current) => setSession(current))
@@ -55,17 +70,25 @@ export default function ConnectedLoyalty({ client, environment }: { client: Supa
       <div className="brand"><span className="brand-mark">LK</span> LOYALTY</div>
       <span className="environment">{environment}</span>
       {session && <div className="actions">
-        <a href="/?portal=1&vista=aplicaciones">Mis aplicaciones</a>
-        <button onClick={async () => {
-          const { error } = await client.auth.signOut({ scope: 'local' })
-          if (error) setMessage('No se pudo cerrar la sesión.')
-        }}>Cerrar sesión</button>
+        <a className="button primary" href="/?portal=1&vista=aplicaciones">Mis aplicaciones</a>
+        <button type="button" disabled={signingOut} onClick={async () => {
+          if (signingOut) return
+          setSigningOut(true)
+          try {
+            const { error } = await client.auth.signOut({ scope: 'local' })
+            if (error) throw error
+          } catch {
+            setMessage('No se pudo cerrar la sesión.')
+          } finally {
+            setSigningOut(false)
+          }
+        }}>{signingOut ? 'Cerrando sesión…' : 'Cerrar sesión'}</button>
       </div>}
     </header>
     <main className="main">
       {message && <p role="alert">{message}</p>}
       {session === undefined && <p>Cargando sesión…</p>}
-      {session === null && <p><a href="/?portal=1&producto=loyalty">Entrar con tu cuenta Lukaris</a></p>}
+      {session === null && <p><a className="button primary" href="/?portal=1&producto=loyalty">Entrar con tu cuenta Lukaris</a></p>}
       {session && (!access || access.userId !== session.user.id) && <p>Comprobando tu acceso…</p>}
       {session && access?.userId === session.user.id && (
         access.error ? <p role="alert">No se pudo verificar tu suscripción. Vuelve a Mis aplicaciones.</p> :
@@ -286,7 +309,7 @@ function ProgramPanel({ client, business, canManage }: { client: SupabaseClient;
         <form onSubmit={register}>
           <label>Nombre <input name="name" maxLength={120} required /></label>
           <label>Teléfono <input name="phone" type="tel" autoComplete="off" required /></label>
-          <button disabled={busy}>Registrar</button>
+          <button type="submit" className="primary" disabled={busy}>Registrar</button>
         </form>
       </section>
       <section className="panel">
@@ -295,14 +318,14 @@ function ProgramPanel({ client, business, canManage }: { client: SupabaseClient;
         <form onSubmit={event => { event.preventDefault(); void findCard(cardCode) }}>
           <label>Lector de caja o código de tarjeta <input value={cardCode} onChange={event => setCardCode(event.target.value)}
             autoComplete="off" spellCheck={false} maxLength={64} placeholder="Escanea con el lector o pega el código" required /></label>
-          <button disabled={busy}>Buscar tarjeta</button>
+          <button type="submit" className="primary" disabled={busy}>Buscar tarjeta</button>
         </form>
         <label>Cliente <select value={customer?.id ?? ''} disabled={busy || !customer} onChange={event => setCustomerId(event.target.value)}>
           {!customer && <option value="">Sin clientes</option>}
           {program.customers.map(person => <option key={person.id} value={person.id}>{person.display_name}</option>)}
         </select></label>
         {customer && <p>Saldo: <strong>{customer.points} puntos</strong></p>}
-        <button disabled={busy || !customer} onClick={() => record(null)}>Registrar visita</button>
+        <button type="button" disabled={busy || !customer} onClick={() => record(null)}>Registrar visita</button>
         <h3>Recompensas</h3>
         {program.rewards.map(reward => <div className="entry" key={reward.id}>
           <span>{reward.name} · {reward.cost} puntos</span>
@@ -317,7 +340,7 @@ function ProgramPanel({ client, business, canManage }: { client: SupabaseClient;
         <form onSubmit={createReward}>
           <label>Recompensa <input name="name" maxLength={120} required /></label>
           <label>Puntos <input name="cost" type="number" min={1} max={2147483647} required /></label>
-          <button disabled={busy}>Crear</button>
+          <button type="submit" className="primary" disabled={busy}>Crear</button>
         </form>
       </section>}
       <section className="panel">

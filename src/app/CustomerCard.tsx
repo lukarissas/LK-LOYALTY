@@ -56,15 +56,15 @@ export function CustomerCard({ client, businessId, customer }: {
   return <section className="panel">
     <h2>Tarjeta de {customer.display_name}</h2>
     <div className="actions">
-      <button type="button" disabled={busy} onClick={() => change(false)}>Emitir o reemplazar QR</button>
-      <button type="button" disabled={busy} onClick={() => change(true)}>Revocar tarjeta</button>
+      <button className="primary" type="button" disabled={busy} onClick={() => change(false)}>Emitir o reemplazar QR</button>
+      <button className="danger" type="button" disabled={busy} onClick={() => change(true)}>Revocar tarjeta</button>
     </div>
     <p role="status">{message}</p>
     {card && <div>
-      {card.image && <>
+      {card.image && <div className="qr-preview">
         <img src={card.image} width="256" height="256" alt="Código QR de la tarjeta LK LOYALTY" />
-        <a href={card.image} download="tarjeta-lk-loyalty.png">Descargar QR</a>
-      </>}
+        <a className="button" href={card.image} download="tarjeta-lk-loyalty.png">Descargar QR</a>
+      </div>}
       <label>Código de tarjeta <input value={card.code} readOnly onFocus={event => event.currentTarget.select()} /></label>
       <ContactlessCard code={card.code} />
     </div>}

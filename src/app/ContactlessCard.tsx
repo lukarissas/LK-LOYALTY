@@ -54,7 +54,7 @@ export function ContactlessCard({ code }: { code: string }) {
           setMessage('Selecciona el enlace y cópialo manualmente.')
         }
       }}>Copiar enlace NFC</button>
-      <a href={target} target="_blank" rel="noopener noreferrer">Abrir tarjeta web</a>
+      <a className="button" href={target} target="_blank" rel="noopener noreferrer">Abrir tarjeta web</a>
       {canWrite && <button type="button" disabled={writing} onClick={writeTag}>Grabar etiqueta NFC</button>}
       {writing && <button type="button" onClick={() => activeWrite.current?.abort()}>Cancelar grabación</button>}
     </div>
