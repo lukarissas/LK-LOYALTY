@@ -1,0 +1,2 @@
+[functions.loyalty-wallet]
+verify_jwt = false

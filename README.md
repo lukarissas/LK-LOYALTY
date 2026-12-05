@@ -23,16 +23,37 @@ npm run dev -- --mode loyalty-connected
 ```
 
 Para compilar ese modo usa `npm run build -- --mode loyalty-connected`.
-El piloto admite ingreso, registro de clientes, creación de recompensas,
-puntos por visita, canjes e historial. Usa datos ficticios durante la validación.
-En el panel conectado, propietarios y administradores pueden emitir, descargar,
-reemplazar y revocar la tarjeta QR de un cliente. El personal puede pegar el
-código o usar un lector que escriba en el campo de búsqueda de tarjeta. El QR
-lleva un identificador aleatorio y la base conserva su huella. Una tarjeta
-reemplazada o revocada deja de resolver de inmediato.
+### Caja y programa
 
-La lectura con la cámara integrada, la vista pública del cliente, los planes y
-el panel interno se incorporan en fases posteriores.
+Caja abre al entrar. El personal escanea una tarjeta, busca a un cliente por
+nombre o teléfono o registra uno nuevo. Desde el mismo lugar puede emitir la
+primera tarjeta, registrar una visita, aplicar una regla de compra o promoción y
+canjear una recompensa. La emisión muestra un QR que el cliente escanea una sola
+vez para abrir su tarjeta web. En la próxima visita, caja escanea el QR de esa
+tarjeta.
+
+En Programa, el propietario o administrador puede crear, editar y pausar reglas
+con un motivo y puntos fijos por operación. Los puntos por visita se editan en
+Configuración. Los administradores y propietarios pueden sumar o quitar puntos
+con un motivo desde Caja. Actividad conserva el motivo aplicado y el saldo
+resultante. Reemplazar o revocar una tarjeta también requiere estos roles.
+
+### Apple Wallet y Google Wallet
+
+Aplica las migraciones en orden y publica la función Supabase `loyalty-wallet`
+con la configuración de `supabase/config.toml`. La función usa
+`SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` en el servidor para comprobar la
+tarjeta. Los secretos de firma se configuran en Supabase por entorno.
+
+| Wallet | Secretos |
+| --- | --- |
+| Apple | `LOYALTY_APPLE_PASS_TYPE`, `LOYALTY_APPLE_TEAM`, `LOYALTY_APPLE_WWDR`, `LOYALTY_APPLE_CERT`, `LOYALTY_APPLE_KEY`, `LOYALTY_APPLE_ICON`, `LOYALTY_APPLE_ICON_2X`. Usa PEM para los certificados y la clave, y base64 de PNG para los iconos. Si la clave está cifrada, agrega `LOYALTY_APPLE_KEY_PASSPHRASE`. |
+| Google | `LOYALTY_GOOGLE_CLASS_ID`, `LOYALTY_GOOGLE_EMAIL` y `LOYALTY_GOOGLE_KEY`. Usa una clase de fidelización del emisor ya creada y una cuenta de servicio autorizada con clave privada PEM PKCS#8. |
+
+La tarjeta web muestra el botón de cada billetera cuando su emisor está
+configurado. Los pases contienen el mismo QR que la tarjeta web. Caja verifica
+el código y consulta el saldo vigente. Al reemplazar o revocar una tarjeta,
+su QR deja de resolver aunque el pase anterior siga visible en la billetera.
 
 ### Etiquetas NFC
 

@@ -205,3 +205,12 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .lk-skeleton-content article i + i { width: 44%; margin-top: 12px; height: 20px; }
 @keyframes lk-skeleton-pulse { from { opacity: .55; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .lk-skeleton-content i { animation: none; } }
+
+.loyalty-wallet-card {
+  max-width: 430px;
+  margin: 24px auto;
+}
+.loyalty-wallet-card img { display: block; margin: 16px auto; }
+.panel details { margin-top: 14px; }
+.panel summary { cursor: pointer; padding-block: 8px; }
+.panel .loyalty-form { margin-block: 12px; }
