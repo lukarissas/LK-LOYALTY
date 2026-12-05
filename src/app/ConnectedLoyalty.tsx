@@ -72,7 +72,7 @@ export default function ConnectedLoyalty({ client, environment }: { client: Supa
 
   return <div className="shell">
     <header className="topbar">
-      <div className="brand"><span className="brand-mark">LK</span> LOYALTY</div>
+      <div className="brand"><img className="brand-mark" src={import.meta.env.BASE_URL + 'lk-logo.png'} alt="" width="38" height="38" /> LOYALTY</div>
       <span className="environment">{environment}</span>
       {session && <div className="actions">
         <a className="button primary" href="/?portal=1&vista=aplicaciones">Mis aplicaciones</a>

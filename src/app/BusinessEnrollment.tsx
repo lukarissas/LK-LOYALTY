@@ -118,7 +118,7 @@ export function EnrollmentPage({ client, link }: { client: SupabaseClient; link:
 
   if (card) return <ContactlessCardPage code={card} />
   return <main className="main"><section className="panel loyalty-wallet-card">
-    <h1>{business || 'LK LOYALTY'}</h1>
+    <h1 className="brand"><img className="brand-mark" src={import.meta.env.BASE_URL + 'lk-logo.png'} alt="" width="38" height="38" />{business || 'LK LOYALTY'}</h1>
     {business === undefined ? <p role="status">Cargando registro…</p> : !business
       ? <p>Este registro no está disponible. Consulta en Caja.</p>
       : <><p>Crea tu tarjeta de fidelización y muéstrala cuando vuelvas.</p>
