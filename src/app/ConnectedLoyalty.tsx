@@ -309,12 +309,17 @@ function ProgramPanel({ client, business, role, onBusinessUpdate }: {
       })
       if (result.error) throw Error('No se pudo consultar la tarjeta. Inténtalo de nuevo.')
       if (!result.data) throw Error('La tarjeta no está activa en este negocio.')
-      if (!program?.customers.some(person => person.id === result.data)) {
-        const person = await client.from('loyalty_customers').select('id,display_name,phone,points')
-          .eq('business_id', id).eq('id', result.data).single()
-        if (person.error) throw Error('No se pudo cargar el cliente de la tarjeta.')
-        setProgram(current => current ? { ...current, customers: [...current.customers, person.data] } : current)
-      }
+      // The balance may have changed at another checkout since this panel loaded.
+      const person = await client.from('loyalty_customers').select('id,display_name,phone,points')
+        .eq('business_id', id).eq('id', result.data).single()
+      if (person.error) throw Error('No se pudo cargar el cliente de la tarjeta.')
+      setProgram(current => {
+        if (!current) return current
+        const customers = current.customers.filter(customer => customer.id !== person.data.id)
+        customers.push(person.data)
+        customers.sort((a, b) => a.display_name.localeCompare(b.display_name))
+        return { ...current, customers }
+      })
       setCustomerId(result.data)
       setCardCode('')
       setMessage('Cliente identificado por su tarjeta.')
