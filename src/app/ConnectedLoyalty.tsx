@@ -3,6 +3,8 @@ import type { FormEvent } from 'react'
 import type { Session, SupabaseClient } from '@supabase/supabase-js'
 import { BusinessSettings, businessFields } from './BusinessSettings'
 import type { Business } from './BusinessSettings'
+import { PointRules } from './PointRules'
+import type { PointRule } from './PointRules'
 import { CustomerCard } from './CustomerCard'
 import { CardCamera } from './CardCamera'
 import { LoadingSkeleton } from './LoadingSkeleton'
@@ -11,8 +13,8 @@ import { readCardToken } from './cardCode'
 type Membership = { business_id: string; role: 'owner' | 'admin' | 'staff' }
 type Customer = { id: string; display_name: string; phone: string; points: number }
 type Reward = { id: string; name: string; cost: number; active: boolean }
-type Movement = { request_id: string; delta: number; balance_after: number; customer_id: string; created_at: string }
-type Program = { customers: Customer[]; rewards: Reward[]; movements: Movement[] }
+type Movement = { request_id: string; delta: number; balance_after: number; customer_id: string; created_at: string; kind: string | null; reason: string | null; reward_id: string | null }
+type Program = { customers: Customer[]; rewards: Reward[]; movements: Movement[]; rules: PointRule[] }
 
 export default function ConnectedLoyalty({ client, environment }: { client: SupabaseClient; environment: string }) {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
@@ -157,19 +159,20 @@ async function loadCustomers(client: SupabaseClient, businessId: string): Promis
 }
 
 async function loadProgram(client: SupabaseClient, businessId: string): Promise<Program> {
-  const [customers, rewards, movements] = await Promise.all([
+  const [customers, rewards, movements, rules] = await Promise.all([
     loadCustomers(client, businessId),
     client.from('loyalty_rewards').select('id,name,cost,active').eq('business_id', businessId).order('name'),
-    client.from('loyalty_movements').select('request_id,delta,balance_after,customer_id,created_at')
+    client.from('loyalty_movements').select('request_id,delta,balance_after,customer_id,created_at,kind,reason,reward_id')
       .eq('business_id', businessId).order('created_at', { ascending: false }).limit(30),
+    client.from('loyalty_point_rules').select('id,name,points,active').eq('business_id', businessId).order('name'),
   ])
-  if (rewards.error || movements.error) throw Error('No se pudo consultar el programa.')
-  return { customers, rewards: rewards.data, movements: movements.data }
+  if (rewards.error || movements.error || rules.error) throw Error('No se pudo consultar el programa.')
+  return { customers, rewards: rewards.data, movements: movements.data, rules: rules.data }
 }
 
 const views = [
-  ['summary', 'Resumen'], ['customers', 'Clientes'], ['cash', 'Caja'],
-  ['rewards', 'Recompensas'], ['history', 'Actividad'], ['settings', 'Configuración'],
+  ['cash', 'Caja'], ['customers', 'Clientes'], ['rewards', 'Programa'],
+  ['history', 'Actividad'], ['settings', 'Configuración'],
 ] as const
 type View = typeof views[number][0]
 const formatPoints = new Intl.NumberFormat('es')
@@ -180,7 +183,7 @@ function ProgramPanel({ client, business, role, onBusinessUpdate }: {
 }) {
   const canManage = role === 'owner' || role === 'admin'
   const [program, setProgram] = useState<Program | null>(null)
-  const [view, setView] = useState<View>('summary')
+  const [view, setView] = useState<View>('cash')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(0)
   const [loadAttempt, setLoadAttempt] = useState(0)
@@ -192,7 +195,10 @@ function ProgramPanel({ client, business, role, onBusinessUpdate }: {
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const pending = useRef(false)
-  const retry = useRef<{ customer: string; reward: string | null; request: string } | null>(null)
+  const retry = useRef<{ customer: string; action: string; request: string } | null>(null)
+  const [lookup, setLookup] = useState('')
+  const [newCustomer, setNewCustomer] = useState(false)
+  const [ruleId, setRuleId] = useState('')
   const id = business.id
 
   useEffect(() => {
@@ -257,6 +263,7 @@ function ProgramPanel({ client, business, role, onBusinessUpdate }: {
       if (error) throw Error(error.code === '23505' ? 'Ese teléfono ya está registrado en este negocio.' : 'No se pudo registrar el cliente.')
       setCustomerId(added.id)
       form.reset()
+      setNewCustomer(false)
       return 'Cliente registrado.'
     })
   }
@@ -331,27 +338,36 @@ function ProgramPanel({ client, business, role, onBusinessUpdate }: {
     }
   }
 
-  function record(reward: string | null) {
+  function record(operation: { reward?: string; rule?: string; delta?: number; reason?: string } = {}) {
     if (!customer || pending.current) return
+    const action = JSON.stringify(operation)
     const existing = retry.current
-    if (existing && (existing.customer !== customer.id || existing.reward !== reward)) {
-      setMessage('Hay una operación pendiente de confirmar. Selecciona el cliente anterior y repite esa operación.')
+    if (existing && (existing.customer !== customer.id || existing.action !== action)) {
+      setMessage('Hay una operación pendiente. Repite la misma acción con el cliente anterior.')
       return
     }
-    const request = existing ?? { customer: customer.id, reward, request: crypto.randomUUID() }
+    const request = existing ?? { customer: customer.id, action, request: crypto.randomUUID() }
     retry.current = request
     return run(async () => {
-      const { data, error } = await client.rpc('loyalty_record_movement', {
-        p_business: id, p_customer: request.customer, p_request: request.request, p_reward: request.reward,
-      })
+      const base = { p_business: id, p_customer: request.customer, p_request: request.request }
+      const { data, error } = operation.rule || operation.delta
+        ? await client.rpc('loyalty_record_points', {
+          ...base, p_rule: operation.rule ?? null, p_delta: operation.delta ?? null, p_reason: operation.reason ?? null,
+        })
+        : await client.rpc('loyalty_record_movement', { ...base, p_reward: operation.reward ?? null })
       if (error) {
         if (error.code === '22023' || error.code === '42501') {
           retry.current = null
           throw Error(error.message)
         }
-        throw Error('Resultado sin confirmar. Repite esta misma operación para comprobarla sin duplicar puntos.')
+        throw Error('Resultado sin confirmar. Repite la misma operación para comprobarla sin duplicar puntos.')
       }
       retry.current = null
+      setProgram(current => current ? {
+        ...current,
+        customers: current.customers.map(person => person.id === request.customer
+          ? { ...person, points: data.balance_after } : person),
+      } : current)
       return 'Movimiento registrado. Saldo: ' + data.balance_after + ' puntos.'
     })
   }
@@ -368,7 +384,7 @@ function ProgramPanel({ client, business, role, onBusinessUpdate }: {
   const pageSize = 12
   const currentPage = Math.min(page, Math.max(0, Math.ceil(customers.length / pageSize) - 1))
   const entries = program.movements.filter(movement =>
-    historyFilter === 'all' || (historyFilter === 'visits' ? movement.delta > 0 : movement.delta < 0))
+    historyFilter === 'all' || (movement.kind ?? (movement.reward_id ? 'redemptions' : 'visits')) === historyFilter)
   const names = new Map(program.customers.map(person => [person.id, person.display_name]))
   const show = (target: View) => { setView(target); setMessage(''); window.scrollTo({ top: 0 }) }
   const showCustomer = (person: Customer, target: View) => { setCustomerId(person.id); show(target) }
@@ -378,7 +394,7 @@ function ProgramPanel({ client, business, role, onBusinessUpdate }: {
     return <ul className="loyalty-timeline">
       {movements.map(movement => <li key={movement.request_id}>
         <div>
-          <strong>{movement.delta > 0 ? 'Visita' : 'Canje'} · {names.get(movement.customer_id) ?? 'Cliente'}</strong>
+          <strong>{movement.reason ?? (movement.reward_id ? 'Canje' : 'Visita')} · {names.get(movement.customer_id) ?? 'Cliente'}</strong>
           <small>{formatDate.format(new Date(movement.created_at))} · Saldo {formatPoints.format(movement.balance_after)} pts</small>
         </div>
         <strong className={movement.delta > 0 ? 'points-gain' : 'points-spent'}>
@@ -390,11 +406,7 @@ function ProgramPanel({ client, business, role, onBusinessUpdate }: {
 
   return <>
     <header className="loyalty-hero">
-      <div><h1>{business.name}</h1><p>Fidelización, clientes y recompensas.</p></div>
-      <div className="actions">
-        <button type="button" onClick={() => show('customers')}>Nuevo cliente</button>
-        <button type="button" className="primary" onClick={() => show('cash')}>Abrir caja</button>
-      </div>
+      <h1>{business.name}</h1>
     </header>
     <nav className="loyalty-nav" aria-label="Herramientas de fidelización">
       {views.filter(([key]) => key !== 'settings' || canManage).map(([key, label]) => <button key={key} type="button" aria-current={view === key ? 'page' : undefined}
@@ -404,30 +416,6 @@ function ProgramPanel({ client, business, role, onBusinessUpdate }: {
 
     {view === 'settings' && canManage && <BusinessSettings client={client} business={business}
       isOwner={role === 'owner'} onUpdate={onBusinessUpdate} />}
-
-    {view === 'summary' && <>
-      <div className="stat-grid">
-        <button type="button" className="stat loyalty-stat" onClick={() => show('customers')}>
-          <span>Clientes registrados</span><strong>{formatPoints.format(program.customers.length)}</strong><small>Ver clientes</small>
-        </button>
-        <button type="button" className="stat loyalty-stat" onClick={() => show('history')}>
-          <span>Puntos acumulados disponibles</span><strong>{formatPoints.format(program.customers.reduce((total, person) => total + person.points, 0))}</strong><small>Ver actividad</small>
-        </button>
-        <button type="button" className="stat loyalty-stat" onClick={() => show('rewards')}>
-          <span>Recompensas activas</span><strong>{formatPoints.format(activeRewards.length)}</strong><small>Ver catálogo</small>
-        </button>
-      </div>
-      <div className="loyalty-columns">
-        <section className="panel"><h2>Actividad reciente</h2>{activity(program.movements.slice(0, 5))}</section>
-        <section className="panel"><h2>Clientes con más puntos</h2>
-          {!program.customers.length && <p className="muted">Registra tu primer cliente para ver su saldo aquí.</p>}
-          {program.customers.slice().sort((a, b) => b.points - a.points).slice(0, 4).map(person =>
-            <button key={person.id} type="button" className="loyalty-rank" onClick={() => showCustomer(person, 'customers')}>
-              <span>{person.display_name}</span><strong>{formatPoints.format(person.points)} pts</strong>
-            </button>)}
-        </section>
-      </div>
-    </>}
 
     {view === 'customers' && <>
       <div className="loyalty-columns">
@@ -439,7 +427,6 @@ function ProgramPanel({ client, business, role, onBusinessUpdate }: {
             <article key={person.id} className="loyalty-tile">
               <h3>{person.display_name}</h3><small>{person.phone}</small><strong>{formatPoints.format(person.points)} pts</strong>
               <div className="actions">
-                <button type="button" aria-pressed={customer?.id === person.id} onClick={() => setCustomerId(person.id)}>Seleccionar</button>
                 <button type="button" onClick={() => showCustomer(person, 'cash')}>Ir a caja</button>
                 {canManage && <button type="button" disabled={busy} onClick={() => archive(person)}>Eliminar cliente</button>}
               </div>
@@ -460,42 +447,83 @@ function ProgramPanel({ client, business, role, onBusinessUpdate }: {
           </form>
         </section>
       </div>
-      {canManage && customer && <CustomerCard key={customer.id} client={client} businessId={id} customer={customer} />}
+
     </>}
 
-    {view === 'cash' && <div className="loyalty-columns">
-      <section className="panel">
+    {view === 'cash' && <>
+      {!customer && <section className="panel">
         <h2>Identificar cliente</h2>
         <CardCamera disabled={busy} onCard={code => { setCardCode(code); void findCard(code) }} />
-        <form onSubmit={event => { event.preventDefault(); void findCard(cardCode) }}>
-          <label>Lector de caja o código de tarjeta <input value={cardCode} onChange={event => setCardCode(event.target.value)}
+        <form className="loyalty-form" onSubmit={event => { event.preventDefault(); void findCard(cardCode) }}>
+          <label>Código de tarjeta <input autoFocus value={cardCode} onChange={event => setCardCode(event.target.value)}
             autoComplete="off" spellCheck={false} maxLength={64} placeholder="Escanea con el lector o pega el código" required /></label>
-          <button type="submit" className="primary" disabled={busy}>Buscar tarjeta</button>
+          <button type="submit" disabled={busy}>Buscar tarjeta</button>
         </form>
-        <label>Elegir cliente <select value={customer?.id ?? ''} disabled={busy || !program.customers.length} onChange={event => setCustomerId(event.target.value)}>
-          <option value="">{program.customers.length ? 'Selecciona un cliente' : 'Sin clientes registrados'}</option>
-          {program.customers.map(person => <option key={person.id} value={person.id}>{person.display_name} · {person.phone}</option>)}
-        </select></label>
-        {customer && <div className="loyalty-balance"><span>{customer.display_name}</span>
-          <strong>{formatPoints.format(customer.points)} pts</strong>
-          <button type="button" className="primary" disabled={busy} onClick={() => record(null)}>Registrar visita</button>
+        <label>Buscar por nombre o teléfono <input type="search" value={lookup} onChange={event => setLookup(event.target.value)} /></label>
+        {lookup.trim() && <div className="actions">
+          {program.customers.filter(person => (person.display_name + ' ' + person.phone).toLocaleLowerCase()
+            .includes(lookup.trim().toLocaleLowerCase())).slice(0, 8).map(person =>
+            <button key={person.id} type="button" disabled={busy} onClick={() => { setCustomerId(person.id); setLookup('') }}>
+              {person.display_name} · {person.phone}
+            </button>)}
         </div>}
-      </section>
-      <section className="panel">
-        <h2>Canjear recompensa</h2>
-        {!customer && <p className="muted">Identifica al cliente para ver qué puede canjear.</p>}
-        <div className="loyalty-tiles">{activeRewards.map(reward => <article className="loyalty-tile" key={reward.id}>
-          <h3>{reward.name}</h3><strong>{formatPoints.format(reward.cost)} pts</strong>
-          {customer && <small>{customer.points < reward.cost ? 'Faltan ' + formatPoints.format(reward.cost - customer.points) + ' pts' : 'Disponible'}</small>}
-          <button type="button" disabled={busy || !customer || (customer.points < reward.cost && retry.current?.reward !== reward.id)} onClick={() => {
-            if (window.confirm('¿Canjear ' + reward.name + ' por ' + reward.cost + ' puntos?')) record(reward.id)
-          }}>Canjear</button>
-        </article>)}</div>
-        {!activeRewards.length && <p className="muted">No hay recompensas activas.</p>}
-      </section>
-    </div>}
+        <button type="button" className="primary" onClick={() => setNewCustomer(!newCustomer)}>{newCustomer ? 'Cancelar registro' : 'Nuevo cliente'}</button>
+        {newCustomer && <form className="loyalty-form" onSubmit={register}>
+          <label>Nombre <input name="name" maxLength={120} required /></label>
+          <label>Teléfono <input name="phone" type="tel" autoComplete="off" required /></label>
+          <button className="primary" disabled={busy}>Registrar cliente</button>
+        </form>}
+      </section>}
+      {customer && <div className="loyalty-columns" key={customer.id}>
+        <section className="panel">
+          <div className="loyalty-balance"><h2>{customer.display_name}</h2><strong>{formatPoints.format(customer.points)} pts</strong>
+            <button type="button" disabled={busy} onClick={() => { setCustomerId(''); setMessage(''); setCardCode(''); setRuleId('') }}>Cambiar cliente</button>
+          </div>
+          <button type="button" className="primary" disabled={busy} onClick={() => void record()}>
+            Registrar visita · +{business.points_per_visit} pts
+          </button>
+          {program.rules.some(rule => rule.active) && <form className="loyalty-form" onSubmit={event => {
+            event.preventDefault()
+            if (ruleId) void record({ rule: ruleId })
+          }}>
+            <label>Compra o promoción <select value={ruleId} onChange={event => setRuleId(event.target.value)}>
+              <option value="">Elige el motivo</option>
+              {program.rules.filter(rule => rule.active).map(rule => <option key={rule.id} value={rule.id}>{rule.name} · +{rule.points} pts</option>)}
+            </select></label>
+            <button disabled={busy || !ruleId}>Aplicar puntos</button>
+          </form>}
+          {activeRewards.length > 0 && <details>
+            <summary>Canjear recompensa</summary>
+            <div className="loyalty-tiles">{activeRewards.map(reward => <article className="loyalty-tile" key={reward.id}>
+              <h3>{reward.name}</h3><strong>{formatPoints.format(reward.cost)} pts</strong>
+              <button type="button" disabled={busy || (customer.points < reward.cost && retry.current?.action !== JSON.stringify({ reward: reward.id }))} onClick={() => {
+                if (window.confirm('¿Canjear ' + reward.name + ' por ' + reward.cost + ' puntos?')) void record({ reward: reward.id })
+              }}>Canjear</button>
+            </article>)}</div>
+          </details>}
+          {canManage && <details>
+            <summary>Ajustar puntos</summary>
+            <form className="loyalty-form" onSubmit={event => {
+              event.preventDefault()
+              const data = new FormData(event.currentTarget)
+              const delta = Number(data.get('points')) * (data.get('direction') === 'remove' ? -1 : 1)
+              const reason = String(data.get('reason')).trim()
+              if (reason) void record({ delta, reason })
+              else setMessage('Escribe el motivo del ajuste.')
+            }}>
+              <label>Operación <select name="direction"><option value="add">Sumar</option><option value="remove">Quitar</option></select></label>
+              <label>Puntos <input name="points" type="number" min={1} max={100000} required /></label>
+              <label>Motivo <input name="reason" maxLength={200} required /></label>
+              <button disabled={busy}>Guardar ajuste</button>
+            </form>
+          </details>}
+        </section>
+        <CustomerCard client={client} businessId={id} customer={customer} canManage={canManage} />
+      </div>}
+    </>}
 
-    {view === 'rewards' && <div className="loyalty-columns">
+    {view === 'rewards' && <><PointRules client={client} businessId={id} rules={program.rules}
+      visitPoints={business.points_per_visit} canManage={canManage} busy={busy} run={run} /><div className="loyalty-columns">
       <section className="panel"><h2>Catálogo de recompensas</h2>
         <div className="loyalty-tiles">{(canManage ? program.rewards : activeRewards).map(reward => <article className="loyalty-tile" key={reward.id}>
           <h3>{reward.name}</h3><small>{reward.active ? 'Activa' : 'Pausada'}</small><strong>{formatPoints.format(reward.cost)} pts</strong>
@@ -515,12 +543,13 @@ function ProgramPanel({ client, business, role, onBusinessUpdate }: {
           {rewardEdit && <button type="button" disabled={busy} onClick={() => setRewardEdit(null)}>Cancelar</button>}
         </form>
       </section>}
-    </div>}
+    </div></>}
 
     {view === 'history' && <section className="panel">
       <h2>Actividad de fidelización</h2>
       <label>Filtrar los últimos 30 movimientos <select value={historyFilter} onChange={event => setHistoryFilter(event.target.value)}>
         <option value="all">Todos</option><option value="visits">Visitas</option><option value="redemptions">Canjes</option>
+        <option value="rule">Compras y promociones</option><option value="adjustment">Ajustes</option>
       </select></label>
       {activity(entries)}
     </section>}

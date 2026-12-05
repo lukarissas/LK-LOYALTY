@@ -1,49 +1,54 @@
 import { useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
-import { cardPrefix, readCardToken } from './cardCode'
+import { cardLink, cardPrefix, readCardToken } from './cardCode'
 import { ContactlessCard } from './ContactlessCard'
 
-export function CustomerCard({ client, businessId, customer }: {
+export function CustomerCard({ client, businessId, customer, canManage }: {
   client: SupabaseClient
   businessId: string
+  canManage: boolean
   customer: { id: string; display_name: string }
 }) {
-  const [card, setCard] = useState<{ code: string; image: string } | null>(null)
+  const [card, setCard] = useState<{ code: string; image: string; target: string } | null>(null)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const pending = useRef(false)
 
-  async function change(revoke: boolean) {
+  async function change(action: 'issue' | 'replace' | 'revoke') {
     if (pending.current) return
-    const prompt = revoke ? '¿Invalidar la tarjeta de este cliente?' :
-      '¿Emitir una tarjeta? Si el cliente ya tiene una, su código anterior dejará de funcionar.'
-    if (!window.confirm(prompt)) return
+    if (action !== 'issue' && !window.confirm(action === 'revoke'
+      ? '¿Invalidar la tarjeta de este cliente?'
+      : '¿Reemplazar la tarjeta? Su código anterior dejará de funcionar.')) return
 
     pending.current = true
     setBusy(true)
     setMessage('')
     setCard(null)
     try {
-      const result = await client.rpc('loyalty_replace_customer_card', {
-        p_business: businessId,
-        p_customer: customer.id,
-        p_revoke: revoke,
-      })
+      const args = { p_business: businessId, p_customer: customer.id }
+      const result = action === 'issue'
+        ? await client.rpc('loyalty_issue_customer_card', args)
+        : await client.rpc('loyalty_replace_customer_card', { ...args, p_revoke: action === 'revoke' })
       if (result.error) throw Error('No se pudo confirmar la operación de la tarjeta.')
-      if (revoke) {
+      if (action === 'issue' && !result.data) {
+        setMessage(canManage ? 'Ya tiene tarjeta. Puedes reemplazarla en Administrar tarjeta.' : 'El cliente ya tiene una tarjeta activa.')
+        return
+      }
+      if (action === 'revoke') {
         setMessage('Tarjeta revocada.')
         return
       }
       const code = cardPrefix + result.data
       if (!readCardToken(code)) throw Error('No se pudo obtener el código emitido.')
+      const target = cardLink(window.location.href, code)
       try {
         const { toDataURL } = await import('qrcode')
-        setCard({ code, image: await toDataURL(code, { width: 256, margin: 4 }) })
-        setMessage('Tarjeta emitida. Descarga el QR antes de salir de esta vista.')
+        setCard({ code, target, image: await toDataURL(target, { width: 256, margin: 4 }) })
+        setMessage('Listo. Pide al cliente que escanee el QR con su celular.')
       } catch {
-        setCard({ code, image: '' })
-        setMessage('Tarjeta emitida. Puedes copiar el código de forma manual.')
+        setCard({ code, target, image: '' })
+        setMessage('Tarjeta emitida. Comparte el enlace con el cliente.')
       }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'No se pudo confirmar la operación de la tarjeta.')
@@ -56,17 +61,26 @@ export function CustomerCard({ client, businessId, customer }: {
   return <section className="panel">
     <h2>Tarjeta de {customer.display_name}</h2>
     <div className="actions">
-      <button className="primary" type="button" disabled={busy} onClick={() => change(false)}>Emitir o reemplazar QR</button>
-      <button className="danger" type="button" disabled={busy} onClick={() => change(true)}>Revocar tarjeta</button>
+      <button className="primary" type="button" disabled={busy || Boolean(card)} onClick={() => change('issue')}>Generar tarjeta</button>
+
     </div>
     <p role="status">{message}</p>
     {card && <div>
       {card.image && <div className="qr-preview">
-        <img src={card.image} width="256" height="256" alt="Código QR de la tarjeta LK LOYALTY" />
-        <a className="button" href={card.image} download="tarjeta-lk-loyalty.png">Descargar QR</a>
+        <img src={card.image} width="256" height="256" alt="Escanea para guardar tu tarjeta LK LOYALTY" />
+
       </div>}
-      <label>Código de tarjeta <input value={card.code} readOnly onFocus={event => event.currentTarget.select()} /></label>
-      <ContactlessCard code={card.code} />
+      <a className="button" href={card.target} target="_blank" rel="noopener noreferrer">Abrir tarjeta del cliente</a>
+      <details><summary>Más opciones de tarjeta</summary>
+        <label>Enlace de la tarjeta <input value={card.target} readOnly onFocus={event => event.currentTarget.select()} /></label>
+        <ContactlessCard code={card.code} />
+      </details>
     </div>}
+    {canManage && <details><summary>Administrar tarjeta</summary>
+      <div className="actions">
+        <button type="button" disabled={busy} onClick={() => change('replace')}>Reemplazar tarjeta</button>
+        <button className="danger" type="button" disabled={busy} onClick={() => change('revoke')}>Revocar tarjeta</button>
+      </div>
+    </details>}
   </section>
 }

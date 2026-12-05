@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { cardLink } from './cardCode'
+import { cardLink, readCardToken } from './cardCode'
 
 type NFCWriter = {
   write(message: { records: { recordType: 'url'; data: string }[] }, options: {
@@ -65,6 +65,47 @@ export function ContactlessCard({ code }: { code: string }) {
 
 export function ContactlessCardPage({ code }: { code: string }) {
   const [image, setImage] = useState('')
+  const [wallets, setWallets] = useState({ apple: false, google: false })
+  const [walletMessage, setWalletMessage] = useState('')
+  const [saving, setSaving] = useState(false)
+  const token = readCardToken(code)
+  const project = import.meta.env.VITE_LOYALTY_SUPABASE_URL?.trim()
+  const endpoint = project ? project.replace(/\/$/, '') + '/functions/v1/loyalty-wallet' : ''
+
+  useEffect(() => {
+    if (!endpoint || !token) return
+    const controller = new AbortController()
+    fetch(endpoint, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'availability', token }), signal: controller.signal,
+    }).then(async response => {
+      if (response.ok) {
+        const data = await response.json()
+        if (!controller.signal.aborted) setWallets({ apple: data.apple === true, google: data.google === true })
+      }
+    }).catch(() => {})
+    return () => controller.abort()
+  }, [endpoint, token])
+
+  async function saveGoogle() {
+    setSaving(true)
+    setWalletMessage('')
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'google', token }),
+      })
+      if (!response.ok) throw Error()
+      const data = await response.json()
+      const url = new URL(data.url)
+      if (url.origin !== 'https://pay.google.com' || !url.pathname.startsWith('/gp/v/save/')) throw Error()
+      window.location.assign(url.href)
+    } catch {
+      setWalletMessage('No se pudo abrir Google Wallet. Puedes mostrar el QR de esta página.')
+    } finally {
+      setSaving(false)
+    }
+  }
   useEffect(() => {
     let active = true
     import('qrcode').then(({ toDataURL }) => toDataURL(code, { width: 256, margin: 4 }))
@@ -74,11 +115,22 @@ export function ContactlessCardPage({ code }: { code: string }) {
   }, [code])
 
   return <main className="main">
-    <section className="panel">
+    <section className="panel loyalty-wallet-card">
       <h1>Tarjeta LK LOYALTY</h1>
       <p>Muestra el QR o el código al personal del negocio.</p>
       {image && <img src={image} width="256" height="256" alt="QR de la tarjeta LK LOYALTY" />}
-      <label>Código de tarjeta <input value={code} readOnly onFocus={event => event.currentTarget.select()} /></label>
+      <div className="actions">
+        {wallets.apple && <form action={endpoint} method="post">
+          <input type="hidden" name="action" value="apple" />
+          <input type="hidden" name="token" value={token ?? ''} />
+          <button className="primary" type="submit">Añadir a Apple Wallet</button>
+        </form>}
+        {wallets.google && <button className="primary" type="button" disabled={saving} onClick={saveGoogle}>Añadir a Google Wallet</button>}
+      </div>
+      {walletMessage && <p role="status">{walletMessage}</p>}
+      <details><summary>Ver código de tarjeta</summary>
+        <label>Código <input value={code} readOnly onFocus={event => event.currentTarget.select()} /></label>
+      </details>
     </section>
   </main>
 }
