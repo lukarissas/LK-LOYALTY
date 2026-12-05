@@ -75,7 +75,7 @@ export function ContactlessCardPage({ code }: { code: string }) {
 
   return <main className="main">
     <section className="panel">
-      <h1>Tarjeta LK LOYALTY</h1>
+      <h1 className="brand"><img className="brand-mark" src={import.meta.env.BASE_URL + 'lk-logo.png'} alt="" width="38" height="38" /> Tarjeta LK LOYALTY</h1>
       <p>Muestra el QR o el código al personal del negocio.</p>
       {image && <img src={image} width="256" height="256" alt="QR de la tarjeta LK LOYALTY" />}
       <label>Código de tarjeta <input value={code} readOnly onFocus={event => event.currentTarget.select()} /></label>
