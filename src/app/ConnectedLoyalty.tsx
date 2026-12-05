@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { Session, SupabaseClient } from '@supabase/supabase-js'
+import { BusinessEnrollment } from './BusinessEnrollment'
 import { BusinessSettings, businessFields } from './BusinessSettings'
 import type { Business } from './BusinessSettings'
 import { PointRules } from './PointRules'
@@ -171,7 +172,7 @@ async function loadProgram(client: SupabaseClient, businessId: string): Promise<
 }
 
 const views = [
-  ['cash', 'Caja'], ['customers', 'Clientes'], ['rewards', 'Programa'],
+  ['cash', 'Caja'], ['customers', 'Clientes'], ['rewards', 'Programa'], ['enrollment', 'QR del negocio'],
   ['history', 'Actividad'], ['settings', 'Configuración'],
 ] as const
 type View = typeof views[number][0]
@@ -295,7 +296,7 @@ function ProgramPanel({ client, business, role, onBusinessUpdate }: {
       const { error } = await client.from('loyalty_rewards').update({ active: !reward.active })
         .eq('business_id', id).eq('id', reward.id).select('id').single()
       if (error) throw Error('No se pudo cambiar el estado de la recompensa.')
-      return reward.active ? 'Recompensa pausada.' : 'Recompensa activada.'
+      return reward.active ? 'Recompensa retirada del catálogo de Caja.' : 'Recompensa activada.'
     })
   }
 
@@ -409,10 +410,12 @@ function ProgramPanel({ client, business, role, onBusinessUpdate }: {
       <h1>{business.name}</h1>
     </header>
     <nav className="loyalty-nav" aria-label="Herramientas de fidelización">
-      {views.filter(([key]) => key !== 'settings' || canManage).map(([key, label]) => <button key={key} type="button" aria-current={view === key ? 'page' : undefined}
+      {views.filter(([key]) => !['settings', 'enrollment'].includes(key) || canManage).map(([key, label]) => <button key={key} type="button" aria-current={view === key ? 'page' : undefined}
         onClick={() => show(key)}>{label}</button>)}
     </nav>
     <p className="loyalty-feedback" role="status">{message}</p>
+
+    {view === 'enrollment' && canManage && <BusinessEnrollment client={client} businessId={id} />}
 
     {view === 'settings' && canManage && <BusinessSettings client={client} business={business}
       isOwner={role === 'owner'} onUpdate={onBusinessUpdate} />}
@@ -526,10 +529,10 @@ function ProgramPanel({ client, business, role, onBusinessUpdate }: {
       visitPoints={business.points_per_visit} canManage={canManage} busy={busy} run={run} /><div className="loyalty-columns">
       <section className="panel"><h2>Catálogo de recompensas</h2>
         <div className="loyalty-tiles">{(canManage ? program.rewards : activeRewards).map(reward => <article className="loyalty-tile" key={reward.id}>
-          <h3>{reward.name}</h3><small>{reward.active ? 'Activa' : 'Pausada'}</small><strong>{formatPoints.format(reward.cost)} pts</strong>
+          <h3>{reward.name}</h3><small>{reward.active ? 'Activa' : 'Retirada'}</small><strong>{formatPoints.format(reward.cost)} pts</strong>
           {canManage && <div className="actions">
             <button type="button" disabled={busy} onClick={() => setRewardEdit(reward)}>Editar</button>
-            <button type="button" disabled={busy} onClick={() => toggleReward(reward)}>{reward.active ? 'Pausar' : 'Activar'}</button>
+            <button type="button" disabled={busy} onClick={() => toggleReward(reward)}>{reward.active ? 'Retirar' : 'Activar'}</button>
           </div>}
         </article>)}</div>
         {!(canManage ? program.rewards : activeRewards).length && <p className="muted">No hay recompensas para mostrar.</p>}

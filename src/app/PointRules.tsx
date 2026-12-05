@@ -42,15 +42,15 @@ export function PointRules({ client, businessId, rules, visitPoints, canManage, 
     <div className="loyalty-tiles">
       {rules.filter(rule => canManage || rule.active).map(rule => <article className="loyalty-tile" key={rule.id}>
         <h3>{rule.name}</h3><strong>+{rule.points} pts</strong>
-        <small>{rule.active ? 'Activa' : 'Pausada'}</small>
+        <small>{rule.active ? 'Activa' : 'Retirada'}</small>
         {canManage && <div className="actions">
           <button type="button" disabled={busy} onClick={() => setEdit(rule)}>Editar</button>
           <button type="button" disabled={busy} onClick={() => void run(async () => {
             const { error } = await client.from('loyalty_point_rules').update({ active: !rule.active })
               .eq('business_id', businessId).eq('id', rule.id).select('id').single()
             if (error) throw Error('No se pudo cambiar la regla.')
-            return rule.active ? 'Regla pausada.' : 'Regla activada.'
-          })}>{rule.active ? 'Pausar' : 'Activar'}</button>
+            return rule.active ? 'Regla retirada de Caja.' : 'Regla activada.'
+          })}>{rule.active ? 'Retirar' : 'Activar'}</button>
         </div>}
       </article>)}
     </div>

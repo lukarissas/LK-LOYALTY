@@ -120,6 +120,7 @@ export function ContactlessCardPage({ code }: { code: string }) {
       <p>Muestra el QR o el código al personal del negocio.</p>
       {image && <img src={image} width="256" height="256" alt="QR de la tarjeta LK LOYALTY" />}
       <div className="actions">
+        {image && <a className="button" href={image} download="mi-tarjeta-loyalty.png">Guardar imagen del QR</a>}
         {wallets.apple && <form action={endpoint} method="post">
           <input type="hidden" name="action" value="apple" />
           <input type="hidden" name="token" value={token ?? ''} />

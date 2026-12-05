@@ -23,6 +23,7 @@ try {
   await db.exec(await readFile('supabase/migrations/20261203201018_loyalty_customer_cards.sql','utf8'));
   await db.exec(await readFile('supabase/migrations/20261204021500_loyalty_business_management.sql','utf8'));
   await db.exec(await readFile('supabase/migrations/20261205203000_loyalty_point_rules.sql','utf8'));
+  await db.exec(await readFile('supabase/migrations/20261205211000_loyalty_self_registration.sql','utf8'));
   await sql("insert into auth.users values ($1, 'owner@example.test'), ($2, 'staff@example.test')", [a,b]);
   await sql("insert into public.loyalty_businesses(id, name) values ($1, 'Tienda A'), ($2, 'Tienda B')", [x,y]);
   await sql("insert into public.loyalty_members values ($1, $2, 'owner', true), ($3, $4, 'staff', true)", [x,a,y,b]);
@@ -126,6 +127,34 @@ try {
   await db.exec('reset role; set role anon');
   await assert.rejects(sql('select * from public.loyalty_customers'), {code:'42501'});
   await assert.rejects(resolveCard(x, firstCard), {code:'42501'});
+  await db.exec('reset role; set role authenticated');
+  await sql("select set_config('request.jwt.claim.sub', $1, false)", [a]);
+  const manage = active => sql('select * from public.loyalty_manage_enrollment($1,$2)', [x,active]).then(result => result.rows[0]);
+  const enrollment = await manage(true);
+  assert.equal(enrollment.active,true);
+  assert.equal((await manage(null)).code,enrollment.code);
+  await sql("select set_config('request.jwt.claim.sub', $1, false)", [b]);
+  await assert.rejects(manage(false), {code:'42501'});
+  await db.exec('reset role; set role anon');
+  const register = (link, name, phone, token) => sql('select public.loyalty_self_register($1,$2,$3,$4) as ok',[link,name,phone,token])
+    .then(result => result.rows[0].ok);
+  const personal = '11111111-1111-4111-8111-111111111111';
+  const other = '22222222-2222-4222-8222-222222222222';
+  assert.equal(await register(enrollment.code,'Cliente QR','+57 (311) 555 9999',personal),true);
+  assert.equal(await register(enrollment.code,'Cliente QR','+573115559999',personal),true);
+  assert.equal(await register(enrollment.code,'Cliente QR','+573115559999',other),false);
+  assert.equal(await register(enrollment.code,'Duplicado','1234567',other),false);
+  assert.equal(await register(other,'Otro','7654321',other),false);
+  await assert.rejects(manage(true), {code:'42501'});
+  await db.exec('reset role; set role authenticated');
+  await sql("select set_config('request.jwt.claim.sub', $1, false)", [a]);
+  const qrCustomer = (await sql("select id from public.loyalty_customers where phone='+573115559999'")).rows[0].id;
+  assert.equal(await resolveCard(x,personal),qrCustomer);
+  assert.equal(await resolveCard(y,personal),null);
+  assert.equal((await manage(false)).active,false);
+  await db.exec('reset role; set role anon');
+  assert.equal(await register(enrollment.code,'Inscripción cerrada','7654321',other),false);
+  assert.equal((await sql('select public.loyalty_registration_business($1) as name',[enrollment.code])).rows[0].name,null);
   console.log('Validated visits, redemption, replay and conflicts, balance, tenant isolation, role and anonymous access, QR issuance, rotation and revocation.');
 } finally {
   await db.close();
