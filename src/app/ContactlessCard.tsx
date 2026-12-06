@@ -1,3 +1,4 @@
+import { CustomerPortal } from './CustomerPortal'
 import { useEffect, useRef, useState } from 'react'
 import { createClient } from '@supabase/supabase-js'
 import { cardLink, readCardToken } from './cardCode'
@@ -66,7 +67,7 @@ export function ContactlessCard({ code }: { code: string }) {
 
 type CardBrand = { name: string; color: string; logo: string; title: string; message: string }
 
-export function ContactlessCardPage({ code }: { code: string }) {
+export function ContactlessCardPage({ code, portal }: { code: string; portal?: string | null }) {
   const [image, setImage] = useState('')
   const [brand, setBrand] = useState<CardBrand | null>(null)
   const [wallets, setWallets] = useState({ apple: false, google: false })
@@ -149,5 +150,6 @@ export function ContactlessCardPage({ code }: { code: string }) {
         <label>Código <input value={code} readOnly onFocus={event => event.currentTarget.select()} /></label>
       </details>
     </section>
+    {project && token && portal && <CustomerPortal project={project} token={token} portal={portal} />}
   </main>
 }

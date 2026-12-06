@@ -25,6 +25,7 @@ try {
   await db.exec(await readFile('supabase/migrations/20261205203000_loyalty_point_rules.sql','utf8'));
   await db.exec(await readFile('supabase/migrations/20261205211000_loyalty_self_registration.sql','utf8'));
   await db.exec(await readFile("supabase/migrations/20261206130000_loyalty_brand.sql", "utf8"));
+  await db.exec(await readFile('supabase/migrations/20261206230000_loyalty_pro.sql', 'utf8'));
   await sql("insert into auth.users values ($1, 'owner@example.test'), ($2, 'staff@example.test')", [a,b]);
   await sql("insert into public.loyalty_businesses(id, name) values ($1, 'Tienda A'), ($2, 'Tienda B')", [x,y]);
   await sql("insert into public.loyalty_members values ($1, $2, 'owner', true), ($3, $4, 'staff', true)", [x,a,y,b]);
@@ -156,6 +157,47 @@ try {
   const qrCustomer = (await sql("select id from public.loyalty_customers where phone='+573115559999'")).rows[0].id;
   assert.equal(await resolveCard(x,personal),qrCustomer);
   assert.equal(await resolveCard(y,personal),null);
+  const stats = (business, days = 30) => sql('select public.loyalty_analytics($1,$2) as stats', [business, days])
+    .then(result => result.rows[0].stats);
+  assert.deepEqual(await stats(x), {
+    active: 2, repeat: 0, earned: 18, spent: 6,
+    rewards: [{ name: 'Premio A', redemptions: 1 }],
+  });
+  await assert.rejects(stats(y), {code:'42501'});
+  await assert.rejects(stats(x, 1), {code:'22023'});
+  await sql("select set_config('request.jwt.claim.sub', $1, false)", [b]);
+  await assert.rejects(stats(x), {code:'42501'});
+
+  const portal = (token, access) =>
+    sql('select public.loyalty_customer_portal($1,$2) as portal', [token,access]).then(r => r.rows[0].portal);
+  const issuePortal = (customer, replace) =>
+    sql('select public.loyalty_issue_card_with_portal($1,$2,$3) as card',[x,customer,replace]).then(r => r.rows[0].card);
+  await sql("select set_config('request.jwt.claim.sub', $1, false)", [a]);
+  await assert.rejects(issuePortal(c, true), {code:'22023'});
+  const issued = await issuePortal(cashierCustomer, true);
+  const cardView = await portal(issued.token, issued.portal);
+  assert.equal(cardView.points, 6);
+  assert.deepEqual(cardView.rewards, [{name: 'Premio A', cost: 6}]);
+  assert.deepEqual(cardView.history.map(movement => movement.type).sort(), ['Acumulación', 'Ajuste']);
+  assert.equal(await portal(issued.token, issued.token), null);
+  assert.equal(await portal(cashierCard, issued.portal), null);
+  await replaceCard(x, cashierCustomer, true);
+  assert.equal(await portal(issued.token, issued.portal), null);
+
+  await db.exec('reset role; set role anon');
+  const registerPortal = (phone, token, access) =>
+    sql("select public.loyalty_register_with_portal($1,'Cliente Pro',$2,$3,$4) as ok",
+      [enrollment.code,phone,token,access]).then(r => r.rows[0].ok);
+  const participant = '33333333-3333-4333-8333-333333333333';
+  const access = '44444444-4444-4444-8444-444444444444';
+  assert.equal(await registerPortal('+573115558888',participant,access), true);
+  assert.equal(await registerPortal('+573115558888',participant,access), true);
+  assert.equal(await registerPortal('+573115558888',participant,other), false);
+  assert.equal(await registerPortal('+573115559999',personal,other), false);
+  assert.equal(await portal(participant, access).then(info => info.points), 0);
+  assert.equal(await portal(participant, other), null);
+  await db.exec('reset role; set role authenticated');
+  await sql("select set_config('request.jwt.claim.sub', $1, false)", [a]);
   assert.equal((await manage(false)).active,false);
   await db.exec('reset role; set role anon');
   assert.equal(await register(enrollment.code,'Inscripción cerrada','7654321',other),false);
