@@ -88,3 +88,26 @@ y con el mismo proyecto Supabase. Así se reutiliza la sesión sin transferir
 credenciales entre dominios. La aplicación comprueba la licencia y la membresía
 del negocio. Los enlaces directos de GitHub Pages abren el login del entorno
 correspondiente. Las tarjetas públicas siguen abriendo desde sus enlaces QR/NFC.
+
+### Planes y sedes
+
+Basic y Pro permiten una sede. Pro y Business incluyen estadísticas ampliadas.
+Business habilita la creación de sedes desde el panel de administración de la
+sede principal. Cada sede tiene clientes, puntos, reglas, QR e historial propios.
+Los propietarios y administradores activos de la sede principal se sincronizan
+con las sedes creadas. Una reducción de plan conserva sus datos y suspende la
+operación de las sedes adicionales.
+
+El backend administrativo asigna el plan mediante
+`loyalty_assign_plan(organization_id, business_id, plan, state, ends_at)` con
+el rol de servicio. La sede principal y su dueño deben existir. El dueño
+también debe tener un acceso activo de propietario o administrador en la
+organización. Los planes son `basic`, `pro` y `business`. El estado
+`trial` inicia siete días y conserva el vencimiento si se cambia el plan
+durante la prueba. Para asignar una licencia vigente usa `active` y,
+si corresponde, una fecha final. Este flujo asigna acceso comercial y no
+procesa pagos.
+
+La migración conserva Pro en las licencias anteriores y vincula los negocios
+cuya organización se puede identificar de forma inequívoca. Aplica la migración
+antes de publicar una compilación conectada que use estas funciones.
