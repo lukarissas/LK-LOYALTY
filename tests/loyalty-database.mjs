@@ -202,6 +202,62 @@ try {
   await db.exec('reset role; set role anon');
   assert.equal(await register(enrollment.code,'Inscripción cerrada','7654321',other),false);
   assert.equal((await sql('select public.loyalty_registration_business($1) as name',[enrollment.code])).rows[0].name,null);
+  await db.exec(`reset role;
+    create table public.organizations(id uuid primary key);
+    create table public.organization_members (
+      organization_id uuid references public.organizations(id), user_id uuid references auth.users(id),
+      role text, active boolean not null default true
+    );
+    create table public.product_entitlements (
+      organization_id uuid references public.organizations(id), product text, state text,
+      starts_at timestamptz, ends_at timestamptz, primary key(organization_id, product)
+    );`);
+  await sql('insert into public.organizations values ($1), ($2)', [x,y]);
+  await sql("insert into public.organization_members values ($1,$2,'owner',true), ($3,$4,'owner',true)", [x,a,y,b]);
+  await sql("insert into public.product_entitlements values ($1,'loyalty','active',now(),null)", [x]);
+  await db.exec(await readFile('supabase/migrations/20261206235500_loyalty_plans.sql','utf8'));
+
+  const plans = () => sql('select * from public.loyalty_list_plan_locations()').then(r => r.rows);
+  const assign = plan => sql('select public.loyalty_assign_plan($1,$1,$2)', [x,plan]);
+  const branch = () => sql("select public.loyalty_add_location($1,'Segunda sede') as id", [x]).then(r => r.rows[0].id);
+  await db.exec('set role authenticated');
+  assert.equal((await plans())[0].plan, 'pro');
+  assert.equal((await stats(x)).earned, 18);
+  await assert.rejects(assign('business'), {code:'42501'});
+  await assert.rejects(branch(), {code:'42501'});
+  await db.exec('reset role; set role service_role');
+  await assign('basic');
+  await db.exec('reset role; set role authenticated');
+  const trial = (await plans())[0];
+  assert.equal(trial.plan, 'basic');
+  assert.equal(trial.state, 'trial');
+  assert.ok(Math.abs(new Date(trial.ends_at).getTime() - Date.now() - 7 * 86400000) < 10000);
+  await assert.rejects(stats(x), {code:'42501'});
+  await assert.rejects(branch(), {code:'42501'});
+  await db.exec('reset role; set role service_role');
+  await assign('business');
+  await db.exec('reset role; set role authenticated');
+  assert.equal((await plans())[0].ends_at.toISOString(), trial.ends_at.toISOString());
+  const secondLocation = await branch();
+  assert.equal((await plans()).length, 2);
+  assert.equal((await stats(secondLocation)).earned, 0);
+  assert.deepEqual((await sql('select id from public.loyalty_customers where business_id=$1',[secondLocation])).rows, []);
+  await sql("select set_config('request.jwt.claim.sub', $1, false)", [b]);
+  assert.deepEqual((await plans()).map(plan => plan.business_id), [x]);
+  await assert.rejects(stats(secondLocation), {code:'42501'});
+  await sql("select set_config('request.jwt.claim.sub', $1, false)", [a]);
+  await db.exec('reset role; set role service_role');
+  await assign('pro');
+  await db.exec('reset role; set role authenticated');
+  assert.equal((await plans()).length, 1);
+  assert.equal((await sql('select id from public.loyalty_businesses where id=$1',[secondLocation])).rows.length, 0);
+  await assert.rejects(stats(secondLocation), {code:'42501'});
+  await db.exec('reset role');
+  await sql("update public.product_entitlements set ends_at=now()-interval '1 day' where organization_id=$1", [x]);
+  await db.exec('set role authenticated');
+  assert.equal((await plans()).length, 0);
+  await assert.rejects(stats(x), {code:'42501'});
+  await assert.rejects(record(x,cashierCustomer,crypto.randomUUID(),null), {code:'42501'});
   console.log('Validated visits, redemption, replay and conflicts, balance, tenant isolation, role and anonymous access, QR issuance, rotation and revocation.');
 } finally {
   await db.close();

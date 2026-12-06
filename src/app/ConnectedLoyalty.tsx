@@ -1,3 +1,5 @@
+import { LoyaltyPlanSummary, loyaltyPlans } from './LoyaltyPlanSummary'
+import type { LoyaltyPlanAccess } from './LoyaltyPlanSummary'
 import { LoyaltyAnalytics } from './LoyaltyAnalytics'
 import { useResolvedMode } from '../theme/EcosystemTheme.jsx'
 import { useEffect, useRef, useState } from 'react'
@@ -22,7 +24,6 @@ type Program = { customers: Customer[]; rewards: Reward[]; movements: Movement[]
 export default function ConnectedLoyalty({ client, environment }: { client: SupabaseClient; environment: string }) {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
   const [message, setMessage] = useState('')
-  const [access, setAccess] = useState<{ userId: string; allowed: boolean; error: boolean } | null>(null)
   const userId = session?.user.id
   const resolvedMode = useResolvedMode()
   const [signingOut, setSigningOut] = useState(false)
@@ -52,27 +53,6 @@ export default function ConnectedLoyalty({ client, environment }: { client: Supa
     }
   }, [session])
 
-  useEffect(() => {
-    if (!userId) return
-    let active = true
-    const fail = () => {
-      if (active) setAccess({ userId, allowed: false, error: true })
-    }
-    async function check() {
-      const { data: current, error: authError } = await client.auth.getUser()
-      if (authError || current.user?.id !== userId) { fail(); return }
-      const { data, error } = await client.rpc('list_product_access')
-      if (!active) return
-      if (error) { fail(); return }
-      const allowed = (data ?? []).some((license: { product: string; can_open: boolean }) =>
-        license.product === 'loyalty' && license.can_open === true,
-      )
-      setAccess({ userId, allowed, error: false })
-    }
-    check().catch(fail)
-    return () => { active = false }
-  }, [client, userId])
-
   return <div className="shell">
     <header className="topbar">
       <div className="brand"><img className="brand-mark" src={import.meta.env.BASE_URL + 'lk-logo.png'} alt="" width="38" height="38" /> LOYALTY</div>
@@ -97,12 +77,7 @@ export default function ConnectedLoyalty({ client, environment }: { client: Supa
       {message && <p role="alert">{message}</p>}
       {session === undefined && <LoadingSkeleton label="Cargando sesión" />}
       {session === null && <p><a className="button primary" href="/?portal=1&producto=loyalty">Entrar con tu cuenta Lukaris</a></p>}
-      {session && (!access || access.userId !== session.user.id) && <LoadingSkeleton label="Comprobando tu acceso" />}
-      {session && access?.userId === session.user.id && (
-        access.error ? <p role="alert">No se pudo verificar tu suscripción. Vuelve a Mis aplicaciones.</p> :
-        access.allowed ? <BusinessPicker key={session.user.id} client={client} /> :
-        <p role="alert">Tu cuenta no tiene una suscripción activa de LK LOYALTY.</p>
-      )}
+      {session && <BusinessPicker key={session.user.id} client={client} />}
     </main>
   </div>
 }
@@ -111,36 +86,78 @@ function BusinessPicker({ client }: { client: SupabaseClient }) {
   const [members, setMembers] = useState<Membership[]>([])
   const [businesses, setBusinesses] = useState<Business[] | null>(null)
   const [selected, setSelected] = useState('')
+  const [plans, setPlans] = useState<LoyaltyPlanAccess[]>([])
+  const [refresh, setRefresh] = useState(0)
+  const [creating, setCreating] = useState(false)
+  const [locationMessage, setLocationMessage] = useState('')
   const [error, setError] = useState('')
 
   useEffect(() => {
     let live = true
     Promise.all([
+      client.rpc('loyalty_list_plan_locations'),
       client.from('loyalty_members').select('business_id,role'),
       client.from('loyalty_businesses').select(businessFields).order('name'),
-    ]).then(([membership, business]) => {
+    ]).then(([licenses, membership, business]) => {
       if (!live) return
-      if (membership.error || business.error) {
+      if (licenses.error || membership.error || business.error) {
         setError('No se pudieron consultar tus negocios.')
         return
       }
+      setPlans(licenses.data ?? [])
       setMembers(membership.data)
       setBusinesses(business.data)
     }).catch(() => { if (live) setError('No se pudieron consultar tus negocios.') })
     return () => { live = false }
-  }, [client])
+  }, [client, refresh])
+
+  async function addLocation(event: FormEvent<HTMLFormElement>, businessId: string) {
+    event.preventDefault()
+    if (creating) return
+    const name = String(new FormData(event.currentTarget).get('location') ?? '').trim()
+    if (!name) return
+    setCreating(true)
+    setLocationMessage('')
+    try {
+      const { data, error } = await client.rpc('loyalty_add_location', { p_business: businessId, p_name: name })
+      if (error || !data) throw Error()
+      setSelected(data)
+      setRefresh(count => count + 1)
+      setLocationMessage('Sede creada.')
+    } catch {
+      setLocationMessage('No se pudo crear la sede.')
+    } finally {
+      setCreating(false)
+    }
+  }
 
   if (error) return <p role="alert">{error}</p>
   if (businesses === null) return <LoadingSkeleton label="Cargando negocios" />
-  if (!businesses.length) return <p>Tu cuenta aún no tiene un negocio activo.</p>
-  const active = businesses.find(business => business.id === selected) ?? businesses[0]
+  const available = businesses.filter(business => plans.some(plan => plan.business_id === business.id))
+  if (!available.length) return <section className="panel">
+    <p>Tu cuenta aún no tiene una sede con un plan vigente de LK LOYALTY.</p>
+    <LoyaltyPlanSummary />
+  </section>
+  const active = available.find(business => business.id === selected) ?? available[0]
+  const license = plans.find(plan => plan.business_id === active.id)!
+  const primary = plans.find(plan => plan.can_add_location && plan.organization_id === license.organization_id)
   const role = members.find(member => member.business_id === active.id)?.role
 
   return <>
-    <label>Negocio <select value={active.id} onChange={event => setSelected(event.target.value)}>
-      {businesses.map(business => <option key={business.id} value={business.id}>{business.name}</option>)}
+    <LoyaltyPlanSummary access={license} />
+    <label>{license.plan === 'business' ? 'Sede' : 'Negocio'} <select value={active.id} onChange={event => setSelected(event.target.value)}>
+      {available.map(business => <option key={business.id} value={business.id}>{business.name}</option>)}
     </select></label>
-    <ProgramPanel key={active.id} client={client} business={active} role={role}
+    {primary && <details>
+      <summary>Agregar sede</summary>
+      <form onSubmit={event => void addLocation(event, primary.business_id)}>
+        <label>Nombre de la sede <input name="location" minLength={1} maxLength={120} required /></label>
+        <button type="submit" disabled={creating}>{creating ? 'Creando…' : 'Crear sede'}</button>
+      </form>
+    </details>}
+    {locationMessage && <p role="status">{locationMessage}</p>}
+    <ProgramPanel key={active.id + ':' + license.plan} client={client} business={active} role={role}
+      analyticsEnabled={loyaltyPlans[license.plan].analytics}
       onBusinessUpdate={updated => setBusinesses(current => current?.map(business => business.id === updated.id ? updated : business) ?? null)} />
   </>
 }
@@ -182,8 +199,8 @@ type View = typeof views[number][0]
 const formatPoints = new Intl.NumberFormat('es')
 const formatDate = new Intl.DateTimeFormat('es', { dateStyle: 'medium', timeStyle: 'short' })
 
-function ProgramPanel({ client, business, role, onBusinessUpdate }: {
-  client: SupabaseClient; business: Business; role: Membership['role'] | undefined; onBusinessUpdate: (business: Business) => void
+function ProgramPanel({ client, business, role, analyticsEnabled, onBusinessUpdate }: {
+  client: SupabaseClient; business: Business; role: Membership['role'] | undefined; analyticsEnabled: boolean; onBusinessUpdate: (business: Business) => void
 }) {
   const canManage = role === 'owner' || role === 'admin'
   const [program, setProgram] = useState<Program | null>(null)
@@ -414,12 +431,12 @@ function ProgramPanel({ client, business, role, onBusinessUpdate }: {
       <h1>{business.name}</h1>
     </header>
     <nav className="loyalty-nav" aria-label="Herramientas de fidelización">
-      {views.filter(([key]) => !['settings', 'enrollment', 'analytics'].includes(key) || canManage).map(([key, label]) => <button key={key} type="button" aria-current={view === key ? 'page' : undefined}
+      {views.filter(([key]) => key === 'analytics' ? canManage && analyticsEnabled : !['settings', 'enrollment'].includes(key) || canManage).map(([key, label]) => <button key={key} type="button" aria-current={view === key ? 'page' : undefined}
         onClick={() => show(key)}>{key === 'cash' ? business.checkout_title || label : label}</button>)}
     </nav>
     <p className="loyalty-feedback" role="status">{message}</p>
 
-    {view === 'analytics' && canManage && <LoyaltyAnalytics client={client} businessId={id} />}
+    {view === 'analytics' && canManage && analyticsEnabled && <LoyaltyAnalytics client={client} businessId={id} />}
 
     {view === 'enrollment' && canManage && <BusinessEnrollment client={client} businessId={id} />}
 
