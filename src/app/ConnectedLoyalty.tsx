@@ -1,3 +1,4 @@
+import { useResolvedMode } from '../theme/EcosystemTheme.jsx'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { Session, SupabaseClient } from '@supabase/supabase-js'
@@ -22,21 +23,22 @@ export default function ConnectedLoyalty({ client, environment }: { client: Supa
   const [message, setMessage] = useState('')
   const [access, setAccess] = useState<{ userId: string; allowed: boolean; error: boolean } | null>(null)
   const userId = session?.user.id
+  const resolvedMode = useResolvedMode()
   const [signingOut, setSigningOut] = useState(false)
   useEffect(() => {
     if (!userId) return
     try {
       const theme = JSON.parse(sessionStorage.getItem('lk-ecosystem-theme:' + userId) || 'null')
       if (!theme) return
-      if (['light', 'dark'].includes(theme.mode)) document.body.dataset.lkAppearance = theme.mode
       if (['normal', 'soft', 'large'].includes(theme.radius)) document.documentElement.dataset.radius = theme.radius
       for (const token of ['--brand', '--on-brand', '--soft']) {
-        if (/^#[0-9a-f]{3,6}$/i.test(theme[token])) document.body.style.setProperty(token, theme[token])
+        if (theme.mode === resolvedMode && /^#[0-9a-f]{3,6}$/i.test(theme[token])) document.body.style.setProperty(token, theme[token])
+        else document.body.style.removeProperty(token)
       }
       if (typeof theme.font === 'string') document.body.style.fontFamily = theme.font
       if (['14px', '15px', '17px'].includes(theme.scale)) document.body.style.fontSize = theme.scale
     } catch { /* Graphite remains available if session storage is disabled. */ }
-  }, [userId])
+  }, [userId, resolvedMode])
 
   useEffect(() => {
     const { data } = client.auth.onAuthStateChange((_event, current) => setSession(current))

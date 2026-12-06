@@ -1,0 +1,62 @@
+:root[data-lk-theme="dark"] {
+  color-scheme: dark;
+  --lk-page: #08090b;
+  --lk-panel: #111216;
+  --lk-control: #191b20;
+  --lk-text: #f2f3f5;
+  --lk-muted: #a8adb6;
+  --lk-border: #41454e;
+  --lk-focus: #a9c7ef;
+}
+:root[data-lk-theme="light"] {
+  color-scheme: light;
+  --lk-page: #f4f6f8;
+  --lk-panel: #ffffff;
+  --lk-control: #edf1f5;
+  --lk-text: #17212b;
+  --lk-muted: #526073;
+  --lk-border: #aebbc9;
+  --lk-focus: #205c9f;
+}
+:root[data-lk-theme] {
+  background: var(--lk-page);
+  color: var(--lk-text);
+}
+:root[data-lk-theme] body {
+  background: var(--lk-page);
+  color: var(--lk-text);
+}
+.lk-theme-selector {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  font-size: .875rem;
+  font-weight: 600;
+  color: var(--lk-text);
+  white-space: nowrap;
+}
+.lk-theme-selector select {
+  width: auto;
+  min-height: 40px;
+  padding: .4rem .65rem;
+  border-radius: 10px;
+  font: inherit;
+}
+:root[data-lk-theme] body[data-lk-appearance] :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="hidden"], [type="button"], [type="submit"]), select, textarea) {
+  background: var(--lk-control) !important;
+  border-color: var(--lk-border) !important;
+  color: var(--lk-text) !important;
+  caret-color: var(--lk-text);
+}
+:root[data-lk-theme] :is(input, textarea)::placeholder {
+  color: var(--lk-muted);
+  opacity: 1;
+}
+:root[data-lk-theme] :is(input, select, textarea):focus-visible {
+  outline: 2px solid var(--lk-focus) !important;
+  outline-offset: 2px;
+}
+:root[data-lk-theme] input:is(:autofill, :-webkit-autofill) {
+  -webkit-box-shadow: 0 0 0 1000px var(--lk-control) inset;
+  -webkit-text-fill-color: var(--lk-text);
+}

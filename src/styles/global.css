@@ -216,3 +216,9 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .panel .loyalty-form { margin-block: 12px; }
 
 .panel .brand-mark { margin: 0; }
+
+:root[data-lk-theme] {
+  --bg: var(--lk-page); --card: var(--lk-panel); --surface: var(--lk-control);
+  --ink: var(--lk-text); --muted: var(--lk-muted); --line: var(--lk-border);
+}
+.lk-loyalty-theme { display: flex; justify-content: end; padding: 8px clamp(16px, 4vw, 40px); background: var(--lk-panel); border-bottom: 1px solid var(--lk-border); }
