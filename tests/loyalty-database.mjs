@@ -24,6 +24,7 @@ try {
   await db.exec(await readFile('supabase/migrations/20261204021500_loyalty_business_management.sql','utf8'));
   await db.exec(await readFile('supabase/migrations/20261205203000_loyalty_point_rules.sql','utf8'));
   await db.exec(await readFile('supabase/migrations/20261205211000_loyalty_self_registration.sql','utf8'));
+  await db.exec(await readFile("supabase/migrations/20261206130000_loyalty_brand.sql", "utf8"));
   await sql("insert into auth.users values ($1, 'owner@example.test'), ($2, 'staff@example.test')", [a,b]);
   await sql("insert into public.loyalty_businesses(id, name) values ($1, 'Tienda A'), ($2, 'Tienda B')", [x,y]);
   await sql("insert into public.loyalty_members values ($1, $2, 'owner', true), ($3, $4, 'staff', true)", [x,a,y,b]);
@@ -50,6 +51,10 @@ try {
   assert.match(firstCard, /^[\da-f-]{36}$/);
   assert.equal(await resolveCard(x, firstCard), c);
   assert.equal(await resolveCard(y, firstCard), null);
+  await sql("update public.loyalty_businesses set card_title='Club A' where id=$1", [x]);
+  await db.exec("set role anon");
+  assert.equal((await sql("select public.loyalty_card_brand($1) as brand", [firstCard])).rows[0].brand.title, "Club A");
+  await db.exec("set role authenticated");
   await assert.rejects(sql('select * from loyalty_private.customer_cards'), {code:'42501'});
   const secondCard = await replaceCard(x, c);
   assert.notEqual(secondCard, firstCard);

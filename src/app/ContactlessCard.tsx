@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createClient } from '@supabase/supabase-js'
 import { cardLink, readCardToken } from './cardCode'
 
 type NFCWriter = {
@@ -63,8 +64,11 @@ export function ContactlessCard({ code }: { code: string }) {
   </div>
 }
 
+type CardBrand = { name: string; color: string; logo: string; title: string; message: string }
+
 export function ContactlessCardPage({ code }: { code: string }) {
   const [image, setImage] = useState('')
+  const [brand, setBrand] = useState<CardBrand | null>(null)
   const [wallets, setWallets] = useState({ apple: false, google: false })
   const [walletMessage, setWalletMessage] = useState('')
   const [saving, setSaving] = useState(false)
@@ -86,6 +90,17 @@ export function ContactlessCardPage({ code }: { code: string }) {
     }).catch(() => {})
     return () => controller.abort()
   }, [endpoint, token])
+
+  useEffect(() => {
+    const key = import.meta.env.VITE_LOYALTY_SUPABASE_PUBLISHABLE_KEY?.trim()
+    if (!project || !key || !token) return
+    const controller = new AbortController()
+    const client = createClient(project, key, { auth: { persistSession: false, autoRefreshToken: false, storageKey: "lk-loyalty-public-card" } })
+    void client.rpc('loyalty_card_brand', { p_token: token }).abortSignal(controller.signal).then(({ data }) => {
+      if (!controller.signal.aborted) setBrand(data)
+    })
+    return () => controller.abort()
+  }, [project, token])
 
   async function saveGoogle() {
     setSaving(true)
@@ -115,8 +130,9 @@ export function ContactlessCardPage({ code }: { code: string }) {
   }, [code])
 
   return <main className="main">
-    <section className="panel loyalty-wallet-card">
-      <h1 className="brand"><img className="brand-mark" src={import.meta.env.BASE_URL + 'lk-logo.png'} alt="" width="38" height="38" /> Tarjeta LK LOYALTY</h1>
+    <section className="panel loyalty-wallet-card" style={brand ? { borderTop: "4px solid " + brand.color } : undefined}>
+      <h1 className="brand"><img className="brand-mark" src={brand?.logo || import.meta.env.BASE_URL + 'lk-logo.png'} alt="" width="38" height="38" referrerPolicy="no-referrer" /> {brand?.title || brand?.name || "Tarjeta LK LOYALTY"}</h1>
+      {brand?.message && <p>{brand.message}</p>}
       <p>Muestra el QR o el código al personal del negocio.</p>
       {image && <img src={image} width="256" height="256" alt="QR de la tarjeta LK LOYALTY" />}
       <div className="actions">

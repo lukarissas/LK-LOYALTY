@@ -406,12 +406,13 @@ function ProgramPanel({ client, business, role, onBusinessUpdate }: {
   }
 
   return <>
-    <header className="loyalty-hero">
+    <header className="loyalty-hero" style={{ borderTop: "4px solid " + business.brand_color }}>
+      {business.logo_url && <img src={business.logo_url} width="48" height="48" alt="" referrerPolicy="no-referrer" />}
       <h1>{business.name}</h1>
     </header>
     <nav className="loyalty-nav" aria-label="Herramientas de fidelización">
       {views.filter(([key]) => !['settings', 'enrollment'].includes(key) || canManage).map(([key, label]) => <button key={key} type="button" aria-current={view === key ? 'page' : undefined}
-        onClick={() => show(key)}>{label}</button>)}
+        onClick={() => show(key)}>{key === 'cash' ? business.checkout_title || label : label}</button>)}
     </nav>
     <p className="loyalty-feedback" role="status">{message}</p>
 

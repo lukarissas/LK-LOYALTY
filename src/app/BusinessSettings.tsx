@@ -9,10 +9,15 @@ export type Business = {
   email: string
   phone: string
   address: string
+  brand_color: string
+  logo_url: string
+  card_title: string
+  card_message: string
+  checkout_title: string
   points_per_visit: number
 }
 
-export const businessFields = 'id,name,email,phone,address,points_per_visit'
+export const businessFields = 'id,name,email,phone,address,points_per_visit,brand_color,logo_url,card_title,card_message,checkout_title'
 type TeamMember = { user_id: string; email: string | null; role: 'owner' | 'admin' | 'staff' }
 const roles = { owner: 'Propietario', admin: 'Administrador', staff: 'Personal' }
 
@@ -62,6 +67,11 @@ export function BusinessSettings({ client, business, isOwner, onUpdate }: {
       email: String(form.get('email')).trim(),
       phone: String(form.get('phone')).trim(),
       address: String(form.get('address')).trim(),
+      brand_color: String(form.get('brand_color')),
+      logo_url: String(form.get('logo_url')).trim(),
+      card_title: String(form.get('card_title')).trim(),
+      card_message: String(form.get('card_message')).trim(),
+      checkout_title: String(form.get('checkout_title')).trim(),
       points_per_visit: Number(form.get('points')),
     }
     if (!fields.name) {
@@ -98,7 +108,15 @@ export function BusinessSettings({ client, business, isOwner, onUpdate }: {
           <label>Teléfono <input name="phone" type="tel" defaultValue={business.phone} maxLength={40} /></label>
           <label>Dirección <input name="address" defaultValue={business.address} maxLength={240} /></label>
           <label>Puntos por visita <input name="points" type="number" defaultValue={business.points_per_visit} min={1} max={100000} required /></label>
-          <button type="submit" className="primary" disabled={busy}>Guardar cambios</button>
+          <fieldset className="loyalty-form">
+            <legend>Tarjeta y caja</legend>
+            <label>Color de marca <input name="brand_color" type="color" defaultValue={business.brand_color} /></label>
+            <label>URL HTTPS del logo <input name="logo_url" type="url" pattern="https://.+" maxLength={500} defaultValue={business.logo_url} /></label>
+            <label>Título de la tarjeta <input name="card_title" maxLength={80} defaultValue={business.card_title} /></label>
+            <label>Mensaje de la tarjeta <textarea name="card_message" maxLength={160} defaultValue={business.card_message} /></label>
+            <label>Nombre de la caja <input name="checkout_title" maxLength={60} defaultValue={business.checkout_title} /></label>
+          </fieldset>
+          <button type="submit"  className="primary" disabled={busy}>Guardar cambios</button>
         </form>
       </section>
       {isOwner && <section className="panel">
