@@ -27,21 +27,21 @@ export function CustomerCard({ client, businessId, customer, canManage }: {
     setCard(null)
     try {
       const args = { p_business: businessId, p_customer: customer.id }
-      const result = action === 'issue'
-        ? await client.rpc('loyalty_issue_customer_card', args)
-        : await client.rpc('loyalty_replace_customer_card', { ...args, p_revoke: action === 'revoke' })
+      const result = action === 'revoke'
+        ? await client.rpc('loyalty_replace_customer_card', { ...args, p_revoke: true })
+        : await client.rpc('loyalty_issue_card_with_portal', { ...args, p_replace: action === 'replace' })
       if (result.error) throw Error('No se pudo confirmar la operación de la tarjeta.')
-      if (action === 'issue' && !result.data) {
-        setMessage(canManage ? 'Ya tiene tarjeta. Puedes reemplazarla en Administrar tarjeta.' : 'El cliente ya tiene una tarjeta activa.')
-        return
-      }
       if (action === 'revoke') {
         setMessage('Tarjeta revocada.')
         return
       }
-      const code = cardPrefix + result.data
-      if (!readCardToken(code)) throw Error('No se pudo obtener el código emitido.')
-      const target = cardLink(window.location.href, code)
+      if (action === 'issue' && !result.data) {
+        setMessage(canManage ? 'Ya tiene tarjeta. Puedes reemplazarla en Administrar tarjeta.' : 'El cliente ya tiene una tarjeta activa.')
+        return
+      }
+      const code = cardPrefix + result.data?.token
+      if (!readCardToken(code) || typeof result.data?.portal !== 'string') throw Error('No se pudo obtener el código emitido.')
+      const target = cardLink(window.location.href, code, result.data.portal)
       try {
         const { toDataURL } = await import('qrcode')
         setCard({ code, target, image: await toDataURL(target, { width: 256, margin: 4 }) })
@@ -72,7 +72,7 @@ export function CustomerCard({ client, businessId, customer, canManage }: {
       </div>}
       <a className="button" href={card.target} target="_blank" rel="noopener noreferrer">Abrir tarjeta del cliente</a>
       <details><summary>Más opciones de tarjeta</summary>
-        <label>Enlace de la tarjeta <input value={card.target} readOnly onFocus={event => event.currentTarget.select()} /></label>
+        <label>Enlace privado de la tarjeta <input value={card.target} readOnly onFocus={event => event.currentTarget.select()} /></label>
         <ContactlessCard code={card.code} />
       </details>
     </div>}

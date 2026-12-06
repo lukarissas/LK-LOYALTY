@@ -7,7 +7,7 @@ import App from './app/App'
 import ConnectedLoyalty from './app/ConnectedLoyalty'
 import { EnrollmentPage, enrollmentCode } from './app/BusinessEnrollment'
 import { ContactlessCardPage } from './app/ContactlessCard'
-import { cardCodeFromFragment } from './app/cardCode'
+import { cardCodeFromFragment, cardPortalFromFragment } from './app/cardCode'
 import './styles/global.css'
 
 const url = import.meta.env.VITE_LOYALTY_SUPABASE_URL?.trim()
@@ -31,7 +31,7 @@ if (connected && !portalApp && !publicCard && !enrollment) window.location.repla
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <div className="lk-loyalty-theme"><ThemeSelector /></div>
-    {publicCard ? <ContactlessCardPage code={publicCard} /> : enrollment && enrollmentClient ?
+    {publicCard ? <ContactlessCardPage code={publicCard} portal={cardPortalFromFragment(window.location.hash)} /> : enrollment && enrollmentClient ?
       <EnrollmentPage client={enrollmentClient} link={enrollment} /> : connected ?
       !portalApp ? <main className="main"><a href={loginLink}>Entrar con tu cuenta Lukaris</a></main> :
       client ? <ConnectedLoyalty client={client} environment={environment} /> :

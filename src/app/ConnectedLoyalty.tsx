@@ -1,3 +1,4 @@
+import { LoyaltyAnalytics } from './LoyaltyAnalytics'
 import { useResolvedMode } from '../theme/EcosystemTheme.jsx'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -175,7 +176,7 @@ async function loadProgram(client: SupabaseClient, businessId: string): Promise<
 
 const views = [
   ['cash', 'Caja'], ['customers', 'Clientes'], ['rewards', 'Programa'], ['enrollment', 'QR del negocio'],
-  ['history', 'Actividad'], ['settings', 'Configuración'],
+  ['history', 'Actividad'], ['analytics', 'Estadísticas'], ['settings', 'Configuración'],
 ] as const
 type View = typeof views[number][0]
 const formatPoints = new Intl.NumberFormat('es')
@@ -413,10 +414,12 @@ function ProgramPanel({ client, business, role, onBusinessUpdate }: {
       <h1>{business.name}</h1>
     </header>
     <nav className="loyalty-nav" aria-label="Herramientas de fidelización">
-      {views.filter(([key]) => !['settings', 'enrollment'].includes(key) || canManage).map(([key, label]) => <button key={key} type="button" aria-current={view === key ? 'page' : undefined}
+      {views.filter(([key]) => !['settings', 'enrollment', 'analytics'].includes(key) || canManage).map(([key, label]) => <button key={key} type="button" aria-current={view === key ? 'page' : undefined}
         onClick={() => show(key)}>{key === 'cash' ? business.checkout_title || label : label}</button>)}
     </nav>
     <p className="loyalty-feedback" role="status">{message}</p>
+
+    {view === 'analytics' && canManage && <LoyaltyAnalytics client={client} businessId={id} />}
 
     {view === 'enrollment' && canManage && <BusinessEnrollment client={client} businessId={id} />}
 

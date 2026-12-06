@@ -77,6 +77,7 @@ export function BusinessEnrollment({ client, businessId }: { client: SupabaseCli
 export function EnrollmentPage({ client, link }: { client: SupabaseClient; link: string }) {
   const [business, setBusiness] = useState<string | null | undefined>(undefined)
   const [token] = useState(() => crypto.randomUUID())
+  const [portal] = useState(() => crypto.randomUUID())
   const [card, setCard] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
@@ -101,13 +102,13 @@ export function EnrollmentPage({ client, link }: { client: SupabaseClient; link:
     setBusy(true)
     setMessage('')
     try {
-      const { data: registered, error } = await client.rpc('loyalty_self_register', {
-        p_link: link, p_name: name, p_phone: phone, p_token: token,
+      const { data: registered, error } = await client.rpc('loyalty_register_with_portal', {
+        p_link: link, p_name: name, p_phone: phone, p_token: token, p_portal: portal,
       })
       if (error) throw Error('Intenta nuevamente en unos segundos.')
       if (registered !== true) throw Error('No pudimos crear la tarjeta. Si ya te registraste, pide ayuda en Caja.')
       const code = cardPrefix + token
-      window.history.replaceState(null, '', cardLink(window.location.href, code))
+      window.history.replaceState(null, '', cardLink(window.location.href, code, portal))
       setCard(code)
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'No se pudo confirmar tu registro. Intenta de nuevo.')
@@ -116,7 +117,7 @@ export function EnrollmentPage({ client, link }: { client: SupabaseClient; link:
     }
   }
 
-  if (card) return <ContactlessCardPage code={card} />
+  if (card) return <ContactlessCardPage code={card} portal={portal} />
   return <main className="main"><section className="panel loyalty-wallet-card">
     <h1 className="brand"><img className="brand-mark" src={import.meta.env.BASE_URL + 'lk-logo.png'} alt="" width="38" height="38" />{business || 'LK LOYALTY'}</h1>
     {business === undefined ? <p role="status">Cargando registro…</p> : !business
