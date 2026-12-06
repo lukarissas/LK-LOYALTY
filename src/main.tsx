@@ -1,3 +1,4 @@
+import ThemeSelector from './theme/EcosystemTheme.jsx'
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { createClient } from '@supabase/supabase-js'
@@ -29,6 +30,7 @@ if (connected && !portalApp && !publicCard && !enrollment) window.location.repla
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
+    <div className="lk-loyalty-theme"><ThemeSelector /></div>
     {publicCard ? <ContactlessCardPage code={publicCard} /> : enrollment && enrollmentClient ?
       <EnrollmentPage client={enrollmentClient} link={enrollment} /> : connected ?
       !portalApp ? <main className="main"><a href={loginLink}>Entrar con tu cuenta Lukaris</a></main> :
