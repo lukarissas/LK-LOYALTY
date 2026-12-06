@@ -51,7 +51,7 @@
   min-block-size: var(--lk-control-height);
   padding: 9px 12px;
   border: 1px solid var(--lk-border) !important;
-  border-radius: var(--lk-control-radius);
+  border-radius: var(--lk-control-radius) !important;
   background-color: var(--lk-control) !important;
   color: var(--lk-text) !important;
   caret-color: var(--lk-text);
@@ -120,7 +120,7 @@
   margin: 0;
   padding: 8px 10px;
   border: 1px solid var(--lk-border);
-  border-radius: var(--lk-control-radius);
+  border-radius: var(--lk-control-radius) !important;
   background: var(--lk-panel);
   color: var(--lk-text);
   box-shadow: none;
