@@ -7,6 +7,8 @@
   --lk-muted: #a8adb6;
   --lk-border: #41454e;
   --lk-focus: #a9c7ef;
+  --lk-selected: #263549;
+  --lk-selected-text: #e9f2ff;
 }
 :root[data-lk-theme="light"] {
   color-scheme: light;
@@ -17,6 +19,8 @@
   --lk-muted: #526073;
   --lk-border: #aebbc9;
   --lk-focus: #205c9f;
+  --lk-selected: #dbe8f6;
+  --lk-selected-text: #173654;
 }
 :root[data-lk-theme] {
   background: var(--lk-page);
@@ -35,19 +39,57 @@
   color: var(--lk-text);
   white-space: nowrap;
 }
-.lk-theme-selector select {
-  width: auto;
-  min-height: 40px;
-  padding: .4rem .65rem;
-  border-radius: 10px;
-  font: inherit;
+/* Use the same control geometry even where an older page has local styles. */
+:root[data-lk-theme] {
+  --lk-control-radius: 10px;
+  --lk-control-height: 44px;
 }
-:root[data-lk-theme] body[data-lk-appearance] :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="hidden"], [type="button"], [type="submit"]), select, textarea) {
-  background: var(--lk-control) !important;
-  border-color: var(--lk-border) !important;
+:root[data-lk-theme] body[data-lk-appearance] :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="hidden"], [type="button"], [type="submit"], [type="reset"]), select, textarea) {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  min-block-size: var(--lk-control-height);
+  padding: 9px 12px;
+  border: 1px solid var(--lk-border) !important;
+  border-radius: var(--lk-control-radius);
+  background-color: var(--lk-control) !important;
   color: var(--lk-text) !important;
   caret-color: var(--lk-text);
+  font-family: inherit;
+  font-size: max(16px, 1rem);
+  line-height: 1.35;
 }
+:root[data-lk-theme] body[data-lk-appearance] select:not([multiple], [size]) {
+  appearance: none;
+  padding-inline-end: 34px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--lk-muted) 50%),
+    linear-gradient(135deg, var(--lk-muted) 50%, transparent 50%) !important;
+  background-position: right 17px center, right 12px center !important;
+  background-size: 5px 5px !important;
+  background-repeat: no-repeat !important;
+}
+:root[data-lk-theme] body[data-lk-appearance] textarea {
+  min-block-size: 88px;
+  resize: vertical;
+}
+:root[data-lk-theme] label:not(.lk-theme-selector):has(> :is(input:not([type="checkbox"], [type="radio"], [type="hidden"]), select, textarea)) {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  gap: 6px;
+}
+:root[data-lk-theme] label:not(.lk-theme-selector) > :is(input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"], [type="hidden"]), select, textarea) {
+  width: 100%;
+}
+.lk-theme-selector select { width: auto; }
+@media (forced-colors: active) {
+  :root[data-lk-theme] body[data-lk-appearance] select:not([multiple], [size]) {
+    appearance: auto;
+    background-image: none !important;
+  }
+}
+
 :root[data-lk-theme] :is(input, textarea)::placeholder {
   color: var(--lk-muted);
   opacity: 1;
@@ -59,4 +101,46 @@
 :root[data-lk-theme] input:is(:autofill, :-webkit-autofill) {
   -webkit-box-shadow: 0 0 0 1000px var(--lk-control) inset;
   -webkit-text-fill-color: var(--lk-text);
+}
+
+
+/* Module navigation is distinct from destructive and primary form actions. */
+:root[data-lk-theme] :is(.lk-order-tabs, .loyalty-nav, .lk-demo-nav) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr));
+  gap: 8px;
+  margin-block: 14px;
+}
+:root[data-lk-theme] :is(.lk-order-tabs, .loyalty-nav, .lk-demo-nav) > button {
+  appearance: none;
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: var(--lk-control-height);
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--lk-border);
+  border-radius: var(--lk-control-radius);
+  background: var(--lk-panel);
+  color: var(--lk-text);
+  box-shadow: none;
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+:root[data-lk-theme] :is(.lk-order-tabs, .loyalty-nav, .lk-demo-nav) > button:is([aria-pressed="true"], [aria-current="page"], .active) {
+  background: var(--lk-selected);
+  border-color: var(--lk-focus);
+  color: var(--lk-selected-text);
+}
+:root[data-lk-theme] :is(.lk-order-tabs, .loyalty-nav, .lk-demo-nav) > button:focus-visible {
+  outline: 2px solid var(--lk-focus);
+  outline-offset: 2px;
+}
+@media (max-width: 520px) {
+  :root[data-lk-theme] :is(.lk-order-tabs, .loyalty-nav, .lk-demo-nav) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

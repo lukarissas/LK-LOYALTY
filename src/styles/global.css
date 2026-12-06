@@ -127,9 +127,6 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 }
 .loyalty-hero h1 { margin: 0; overflow-wrap: anywhere; }
 .loyalty-hero p { margin: 8px 0 0; color: var(--muted); }
-.loyalty-nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
-.loyalty-nav button { background: var(--card); }
-.loyalty-nav button[aria-current="page"] { background: var(--soft); border-color: var(--brand); }
 .loyalty-feedback:not(:empty) { padding: 12px 14px; background: var(--soft); border-radius: var(--radius); }
 .loyalty-stat { display: block; width: 100%; text-align: left; }
 .loyalty-stat strong { font-size: clamp(1.75rem, 5vw, 2.35rem); color: var(--brand); }
