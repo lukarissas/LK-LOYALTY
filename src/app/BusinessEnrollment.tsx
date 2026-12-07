@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { cardLink, cardPrefix } from './cardCode'
@@ -13,6 +13,9 @@ export function enrollmentCode(fragment: string) {
 
 export function BusinessEnrollment({ client, businessId }: { client: SupabaseClient; businessId: string }) {
   const [link, setLink] = useState<Enrollment | null | undefined>(undefined)
+  const pauseDialog = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
+  const descriptionId = useId()
   const [image, setImage] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
@@ -38,6 +41,7 @@ export function BusinessEnrollment({ client, businessId }: { client: SupabaseCli
   }, [target])
 
   async function change(active: boolean) {
+    if (busy) return
     setBusy(true)
     setMessage('')
     try {
@@ -55,20 +59,42 @@ export function BusinessEnrollment({ client, businessId }: { client: SupabaseCli
   return <section className="panel loyalty-wallet-card">
     <h2>QR de registro del negocio</h2>
     <p>Coloca este QR en tu local para que cada cliente cree su propia tarjeta.</p>
-    {link === undefined ? <p role="status">Cargando QR…</p> :
-      <button type="button" className="primary" disabled={busy} onClick={() => void change(!link?.active)}>
-        {link?.active ? 'Pausar registro' : link ? 'Reabrir registro' : 'Generar QR del negocio'}
+    {link !== undefined && <>
+      <span className="enrollment-status">{link?.active ? 'Registro abierto' : link ? 'Registro pausado' : 'QR sin generar'}</span>
+      <ol className="enrollment-steps" aria-label="Pasos para compartir el QR">
+        <li aria-current={!link?.active ? 'step' : undefined}>Activar registro</li>
+        <li aria-current={link?.active ? 'step' : undefined}>Compartir QR</li>
+      </ol>
+    </>}
+    {link === undefined ? <p role="status">Cargando QR…</p> : !link?.active &&
+      <button type="button" className="primary" disabled={busy} onClick={() => void change(true)}>
+        {link ? 'Reabrir registro' : 'Generar QR del negocio'}
       </button>}
     {target && <>
       {image && <img src={image} width={240} height={240} alt="QR de registro del negocio" />}
       <div className="actions">
-        {image && <a className="button" href={image} download="qr-registro-loyalty.png">Descargar QR</a>}
+        {image && <a className="button primary" href={image} download="qr-registro-loyalty.png">Descargar QR</a>}
         <button type="button" onClick={async () => {
           try { await navigator.clipboard.writeText(target); setMessage('Enlace copiado.') }
-          catch { setMessage('Selecciona el enlace para copiarlo.') }
+          catch { setMessage('Abre «Ver enlace de registro» para copiarlo manualmente.') }
         }}>Copiar enlace</button>
       </div>
-      <label>Enlace de registro <input value={target} readOnly onFocus={event => event.currentTarget.select()} /></label>
+      <details>
+        <summary>Ver enlace de registro</summary>
+        <label>Enlace de registro <input value={target} readOnly onFocus={event => event.currentTarget.select()} /></label>
+      </details>
+      <button type="button" disabled={busy} onClick={() => pauseDialog.current?.showModal()}>Pausar registro</button>
+      <dialog ref={pauseDialog} className="panel enrollment-dialog" aria-labelledby={titleId} aria-describedby={descriptionId}>
+        <h3 id={titleId}>¿Pausar el registro por QR?</h3>
+        <p id={descriptionId}>El enlace dejará de aceptar registros hasta que lo reabras. Las tarjetas existentes seguirán disponibles.</p>
+        <form method="dialog" className="actions">
+          <button autoFocus>Cancelar</button>
+          <button type="button" className="primary" disabled={busy} onClick={() => {
+            pauseDialog.current?.close()
+            void change(false)
+          }}>Pausar registro</button>
+        </form>
+      </dialog>
     </>}
     <p role="status">{message}</p>
   </section>
