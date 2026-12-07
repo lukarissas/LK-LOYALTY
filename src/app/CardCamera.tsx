@@ -52,7 +52,7 @@ export function CardCamera({ onCard, disabled }: { onCard: (code: string) => voi
     } catch {
       if (capture.current !== current) return
       close()
-      setMessage('No se pudo abrir la cámara. Revisa el permiso o usa el lector de caja.')
+      setMessage('No se pudo abrir la cámara. Revisa el permiso, usa el lector de caja o busca por nombre o teléfono.')
     }
   }
 
@@ -60,7 +60,7 @@ export function CardCamera({ onCard, disabled }: { onCard: (code: string) => voi
 
   return <div>
     {active ? <button type="button" onClick={() => { close(); setMessage('') }}>Cerrar cámara</button> :
-      <button type="button" disabled={disabled} onClick={open}>Escanear QR con cámara</button>}
+      <button type="button" className="primary" disabled={disabled} onClick={open}>Escanear QR con cámara</button>}
     <video ref={video} muted playsInline hidden={!active} aria-label="Cámara para leer la tarjeta"
       style={{ width: '100%', maxWidth: '28rem', display: active ? 'block' : 'none' }} />
     {message && <p role="status">{message}</p>}
