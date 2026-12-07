@@ -62,11 +62,20 @@ export function useResolvedMode() {
   return useSyncExternalStore(subscribe, resolvedMode);
 }
 
+const themeIconPaths = {
+  light: 'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',
+  dark: 'M20.5 14a8.5 8.5 0 0 1-10.5-10.5A8.5 8.5 0 1 0 20.5 14Z',
+  system: 'M3 5h18v12H3zM8 21h8m-4-4v4',
+};
+
 export default function ThemeSelector() {
   const value = useDisplayMode();
-  return <label className="lk-theme-selector">
-    <span>Tema</span>
-    <select value={value} onChange={event => setDisplayMode(event.target.value)}>
+  return <label className="lk-theme-selector lk-theme-icon-picker" title={`Tema: ${modes[value]}`}>
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={themeIconPaths[value]} />
+    </svg>
+    <select aria-label="Tema" value={value} onChange={event => setDisplayMode(event.target.value)}>
       {Object.entries(modes).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
     </select>
   </label>;
