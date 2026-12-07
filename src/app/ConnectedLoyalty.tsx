@@ -196,7 +196,11 @@ const views = [
   ['history', 'Actividad'], ['analytics', 'Estadísticas'], ['settings', 'Configuración'],
 ] as const
 type View = typeof views[number][0]
-const formatPoints = new Intl.NumberFormat('es')
+const formatPoints = new Intl.NumberFormat('es-CO', { useGrouping: true })
+const historyOptions = [
+  ['all', 'Todos'], ['visits', 'Visitas'], ['redemptions', 'Canjes'],
+  ['rule', 'Compras y promociones'], ['adjustment', 'Ajustes'],
+] as const
 const formatDate = new Intl.DateTimeFormat('es', { dateStyle: 'medium', timeStyle: 'short' })
 
 function ProgramPanel({ client, business, role, analyticsEnabled, onBusinessUpdate }: {
@@ -389,7 +393,10 @@ function ProgramPanel({ client, business, role, analyticsEnabled, onBusinessUpda
         customers: current.customers.map(person => person.id === request.customer
           ? { ...person, points: data.balance_after } : person),
       } : current)
-      return 'Movimiento registrado. Saldo: ' + data.balance_after + ' puntos.'
+      const balance = formatPoints.format(data.balance_after)
+      const points = formatPoints.format(Math.abs(data.delta))
+      const direction = data.delta < 0 ? 'Se descontaron' : 'Se sumaron'
+      return `${direction} ${points} puntos a ${customer.display_name}. Saldo: ${balance} puntos.`
     })
   }
 
@@ -574,9 +581,17 @@ function ProgramPanel({ client, business, role, analyticsEnabled, onBusinessUpda
     {view === 'history' && <section className="panel">
       <h2>Actividad de fidelización</h2>
       <label>Filtrar los últimos 30 movimientos <select value={historyFilter} onChange={event => setHistoryFilter(event.target.value)}>
-        <option value="all">Todos</option><option value="visits">Visitas</option><option value="redemptions">Canjes</option>
-        <option value="rule">Compras y promociones</option><option value="adjustment">Ajustes</option>
+        {historyOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select></label>
+      {historyFilter !== 'all' && <div className="actions">
+        <button type="button" onClick={event => {
+          event.currentTarget.closest('section')?.querySelector('select')?.focus()
+          setHistoryFilter('all')
+        }} aria-label="Quitar filtro de actividad">
+          {historyOptions.find(([value]) => value === historyFilter)?.[1]} <span aria-hidden="true">×</span>
+        </button>
+      </div>}
+      <p className="muted" role="status">{formatPoints.format(entries.length)} {entries.length === 1 ? 'movimiento' : 'movimientos'}</p>
       {activity(entries)}
     </section>}
   </>
